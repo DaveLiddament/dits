@@ -22,7 +22,7 @@ final class MergeTcrCommandTest extends TestCase
     protected function setUp(): void
     {
         $application = new Application();
-        $application->add(new MergeTcrCommand());
+        $application->addCommands([new MergeTcrCommand()]);
         $command = $application->find('merge-tcr');
         $this->commandTester = new CommandTester($command);
     }

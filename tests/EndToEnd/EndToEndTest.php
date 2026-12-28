@@ -164,7 +164,7 @@ final class EndToEndTest extends TestCase
         $commitSha = trim($this->gitOutput('rev-parse', 'HEAD'));
 
         $application = new Application();
-        $application->add(new GenerateTcrCommand());
+        $application->addCommands([new GenerateTcrCommand()]);
         $tester = new CommandTester($application->find('generate-tcr'));
 
         $tester->execute([
@@ -184,7 +184,7 @@ final class EndToEndTest extends TestCase
         $ditsCommand = new DitsCommand(gitCommandRunner: $gitRunner, stdinOverride: $tcrJson);
 
         $application = new Application();
-        $application->add($ditsCommand);
+        $application->addCommands([$ditsCommand]);
         $tester = new CommandTester($application->find('dits'));
 
         $tester->execute(['--format' => 'list']);

@@ -43,6 +43,39 @@ jobs:
       - name: Run CI checks
         run: composer ci
 
+  symfony:
+    name: "Symfony ${{ matrix.symfony-version }}"
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - symfony-version: '6.4'
+            php-version: '8.3'
+          - symfony-version: '8.0'
+            php-version: '8.4'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: bcmath, intl, zip, simplexml, libxml
+          tools: composer:v2
+          coverage: xdebug
+
+      - name: Install dependencies
+        run: |
+          composer config --unset platform
+          composer update symfony/console --with symfony/console:~${{ matrix.symfony-version }}.0 --with-all-dependencies --no-plugins
+
+      - name: Run tests
+        run: composer test
+
   infection:
     name: "Infection (PHP 8.5)"
     runs-on: ubuntu-latest

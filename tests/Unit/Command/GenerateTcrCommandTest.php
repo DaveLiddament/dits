@@ -19,7 +19,7 @@ final class GenerateTcrCommandTest extends TestCase
     protected function setUp(): void
     {
         $application = new Application();
-        $application->add(new GenerateTcrCommand());
+        $application->addCommands([new GenerateTcrCommand()]);
         $command = $application->find('generate-tcr');
         $this->commandTester = new CommandTester($command);
     }

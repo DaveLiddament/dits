@@ -263,10 +263,10 @@ final class DitsCommandTest extends TestCase
     private function buildCommandTester(string $stdinContent, \DaveLiddament\TestSelector\DiffFinder\GitCommandRunner $gitRunner): CommandTester
     {
         $application = new Application();
-        $application->add(new DitsCommand(
+        $application->addCommands([new DitsCommand(
             gitCommandRunner: $gitRunner,
             stdinOverride: $stdinContent,
-        ));
+        )]);
         $command = $application->find('dits');
 
         return new CommandTester($command);
