@@ -14,6 +14,6 @@ use DaveLiddament\TestSelector\Command\MergeTcrCommand;
 use Symfony\Component\Console\Application;
 
 $application = new Application('merge-tcr', '0.1.0');
-$application->add(new MergeTcrCommand());
+$application->addCommands([new MergeTcrCommand()]);
 $application->setDefaultCommand('merge-tcr', true);
 $application->run();

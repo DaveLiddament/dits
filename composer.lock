@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fd19fb89f380f6e1f60f5e99dde0e86e",
+    "content-hash": "914ad68011aa68b1dd99cc83f95f53dc",
     "packages": [
         {
             "name": "dave-liddament/php-language-extensions",
