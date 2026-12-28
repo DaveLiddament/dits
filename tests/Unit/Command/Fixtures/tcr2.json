@@ -1,12 +1,10 @@
 {
-    "version": 1,
+    "version": 2,
     "commitIdentifier": "abc123",
     "testCoverages": [
         {
             "testName": "App\\Tests\\BazTest::testQux",
-            "lineCoverages": [
-                {"fileName": "src/Baz.php", "lineNumber": 5}
-            ]
+            "files": {"src/Baz.php": [5]}
         }
     ]
 }

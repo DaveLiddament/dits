@@ -1,12 +1,10 @@
 {
-    "version": 1,
+    "version": 2,
     "commitIdentifier": "def456",
     "testCoverages": [
         {
             "testName": "App\\Tests\\OtherTest::test",
-            "lineCoverages": [
-                {"fileName": "src/Other.php", "lineNumber": 1}
-            ]
+            "files": {"src/Other.php": [1]}
         }
     ]
 }

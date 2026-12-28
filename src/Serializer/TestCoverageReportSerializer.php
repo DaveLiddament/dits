@@ -13,31 +13,27 @@ use Webmozart\Assert\Assert;
 
 final readonly class TestCoverageReportSerializer
 {
-    public const int CURRENT_VERSION = 1;
+    public const int CURRENT_VERSION = 2;
 
     public function toJson(TestCoverageReport $report): string
     {
-        $data = [
+        $testCoverages = [];
+
+        foreach ($report->testCoverages as $testCoverage) {
+            $files = [];
+            foreach ($testCoverage->lineCoverages as $lineCoverage) {
+                $files[$lineCoverage->fileName][] = $lineCoverage->lineNumber;
+            }
+
+            $testCoverages[] = ['testName' => $testCoverage->testName->testName, 'files' => $files];
+        }
+
+        /** @infection-ignore-all Equivalent mutant: BitwiseOr/BitwiseAnd flag mutations affect formatting only — JSON_UNESCAPED_SLASHES is cosmetic, the round-trip test still passes */
+        return json_encode([
             'version' => self::CURRENT_VERSION,
             'commitIdentifier' => $report->commitIdentifier->identifier,
-            /** @infection-ignore-all Equivalent mutant: UnwrapArrayMap on the inner array_map would leave LineCoverage objects unmapped, but the round-trip test would still pass since json_encode serialises objects with public properties to the same shape */
-            'testCoverages' => array_map(
-                static fn (TestCoverage $tc): array => [
-                    'testName' => $tc->testName->testName,
-                    'lineCoverages' => array_map(
-                        static fn (LineCoverage $lc): array => [
-                            'fileName' => $lc->fileName,
-                            'lineNumber' => $lc->lineNumber,
-                        ],
-                        $tc->lineCoverages,
-                    ),
-                ],
-                $report->testCoverages,
-            ),
-        ];
-
-        /** @infection-ignore-all Equivalent mutant: BitwiseOr/BitwiseAnd flag mutations affect formatting only — JSON_PRETTY_PRINT and JSON_UNESCAPED_SLASHES are cosmetic, the round-trip test still passes */
-        return json_encode($data, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES);
+            'testCoverages' => $testCoverages,
+        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 
     /**
@@ -57,7 +53,7 @@ final readonly class TestCoverageReportSerializer
         Assert::same(
             $data['version'],
             self::CURRENT_VERSION,
-            sprintf('Unsupported TCR version %d. Expected version %d.', $data['version'], self::CURRENT_VERSION),
+            sprintf('Unsupported TCR version %d. Expected version %d. Generate the TCR again with this version of generate-tcr.', $data['version'], self::CURRENT_VERSION),
         );
 
         Assert::keyExists($data, 'commitIdentifier');
@@ -69,22 +65,27 @@ final readonly class TestCoverageReportSerializer
 
         $testCoverages = [];
 
+        // Many tests cover the same lines, so they share the objects. This saves most of the memory.
+        /** @var array<string, array<int, LineCoverage>> $lineCoverageCache */
+        $lineCoverageCache = [];
+
         /** @var array<string, mixed> $tcData */
         foreach ($data['testCoverages'] as $tcData) {
             Assert::keyExists($tcData, 'testName');
             Assert::string($tcData['testName']);
-            Assert::keyExists($tcData, 'lineCoverages');
-            Assert::isArray($tcData['lineCoverages']);
+            Assert::keyExists($tcData, 'files');
+            Assert::isArray($tcData['files']);
 
             $lineCoverages = [];
 
-            /** @var array<string, mixed> $lcData */
-            foreach ($tcData['lineCoverages'] as $lcData) {
-                Assert::keyExists($lcData, 'fileName');
-                Assert::string($lcData['fileName']);
-                Assert::keyExists($lcData, 'lineNumber');
-                Assert::integer($lcData['lineNumber']);
-                $lineCoverages[] = new LineCoverage($lcData['fileName'], $lcData['lineNumber']);
+            foreach ($tcData['files'] as $fileName => $lineNumbers) {
+                Assert::string($fileName);
+                Assert::isArray($lineNumbers);
+
+                foreach ($lineNumbers as $lineNumber) {
+                    Assert::integer($lineNumber);
+                    $lineCoverages[] = $lineCoverageCache[$fileName][$lineNumber] ??= new LineCoverage($fileName, $lineNumber);
+                }
             }
 
             $testCoverages[] = new TestCoverage(

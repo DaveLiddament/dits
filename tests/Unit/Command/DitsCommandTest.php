@@ -17,20 +17,16 @@ final class DitsCommandTest extends TestCase
 {
     private const string TCR_JSON = <<<'JSON'
         {
-            "version": 1,
+            "version": 2,
             "commitIdentifier": "abc123",
             "testCoverages": [
                 {
                     "testName": "App\\Tests\\FooTest::testBar",
-                    "lineCoverages": [
-                        {"fileName": "src/Foo.php", "lineNumber": 10}
-                    ]
+                    "files": {"src/Foo.php": [10]}
                 },
                 {
                     "testName": "App\\Tests\\BazTest::testQux",
-                    "lineCoverages": [
-                        {"fileName": "src/Baz.php", "lineNumber": 5}
-                    ]
+                    "files": {"src/Baz.php": [5]}
                 }
             ]
         }

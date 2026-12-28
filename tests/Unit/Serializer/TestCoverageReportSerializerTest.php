@@ -66,6 +66,8 @@ final class TestCoverageReportSerializerTest extends TestCase
             new TestCoverage(
                 new TestName('App\\Tests\\FooTest::testBar'),
                 new LineCoverage('src/Foo.php', 10),
+                new LineCoverage('src/Bar.php', 3),
+                new LineCoverage('src/Foo.php', 12),
             ),
         );
 
@@ -75,7 +77,10 @@ final class TestCoverageReportSerializerTest extends TestCase
         self::assertIsArray($decoded);
         self::assertSame('abc123', $decoded['commitIdentifier']);
         self::assertCount(1, $decoded['testCoverages']);
-        self::assertSame('App\\Tests\\FooTest::testBar', $decoded['testCoverages'][0]['testName']);
+        self::assertSame([
+            'testName' => 'App\\Tests\\FooTest::testBar',
+            'files' => ['src/Foo.php' => [10, 12], 'src/Bar.php' => [3]],
+        ], $decoded['testCoverages'][0]);
     }
 
     #[Test]
@@ -99,7 +104,23 @@ final class TestCoverageReportSerializerTest extends TestCase
         $decoded = json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
 
         self::assertIsArray($decoded);
-        self::assertSame(1, $decoded['version']);
+        self::assertSame(2, $decoded['version']);
+    }
+
+    #[Test]
+    public function testsShareTheObjectsOfLinesTheyBothCover(): void
+    {
+        $json = $this->serializer->toJson(new TestCoverageReport(
+            new CommitIdentifier('abc123'),
+            new TestCoverage(new TestName('Test1'), new LineCoverage('src/Foo.php', 10), new LineCoverage('src/Foo.php', 11)),
+            new TestCoverage(new TestName('Test2'), new LineCoverage('src/Foo.php', 11), new LineCoverage('src/Bar.php', 11)),
+        ));
+
+        [$first, $second] = $this->serializer->fromJson($json)->testCoverages;
+
+        self::assertSame($first->lineCoverages[1], $second->lineCoverages[0]);
+        self::assertSame(11, $second->lineCoverages[0]->lineNumber);
+        self::assertSame('src/Bar.php', $second->lineCoverages[1]->fileName);
     }
 
     #[Test]

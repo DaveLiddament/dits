@@ -3,6 +3,9 @@
 
 declare(strict_types=1);
 
+// A TCR with a million covered lines needs more than PHP's default 128 MB
+ini_set('memory_limit', '-1');
+
 foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
     if (file_exists($autoload)) {
         require_once $autoload;
