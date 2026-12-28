@@ -6,6 +6,7 @@ namespace DaveLiddament\TestSelector\Command;
 
 use DaveLiddament\TestSelector\Config\ConfigLoader;
 use DaveLiddament\TestSelector\Coverage\TestName;
+use DaveLiddament\TestSelector\DiffFinder\CommitNotFoundException;
 use DaveLiddament\TestSelector\DiffFinder\DiffFinder;
 use DaveLiddament\TestSelector\DiffFinder\GitCommandRunner;
 use DaveLiddament\TestSelector\DiffFinder\ProcessGitCommandRunner;
@@ -97,22 +98,19 @@ final class DitsCommand extends Command
 
         $commitRef = $report->commitIdentifier->identifier;
 
-        $gitRunner = $this->gitCommandRunner ?? new ProcessGitCommandRunner((string) getcwd());
-
         try {
+            $gitRunner = $this->gitCommandRunner ?? new ProcessGitCommandRunner((string) getcwd());
             $diffFinder = new DiffFinder($gitRunner);
             $differences = $diffFinder->find($commitRef, $includeUnstaged);
-        } catch (\Throwable $e) {
-            $message = $e->getMessage();
+        } catch (CommitNotFoundException) {
+            $output->writeln(sprintf(
+                '<error>Commit %s not found in local repo. Run all tests or fetch the commit.</error>',
+                $commitRef,
+            ));
 
-            if (str_contains($message, 'bad revision') || str_contains($message, 'unknown revision')) {
-                $output->writeln(sprintf(
-                    '<error>Commit %s not found in local repo. Run all tests or fetch the commit.</error>',
-                    $commitRef,
-                ));
-            } else {
-                $output->writeln(sprintf('<error>Git diff failed: %s</error>', $message));
-            }
+            return self::EXIT_GIT_ERROR;
+        } catch (\Throwable $e) {
+            $output->writeln(sprintf('<error>Git diff failed: %s</error>', $e->getMessage()));
 
             return self::EXIT_GIT_ERROR;
         }

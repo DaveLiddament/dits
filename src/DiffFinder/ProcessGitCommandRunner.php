@@ -8,24 +8,51 @@ use Webmozart\Assert\Assert;
 
 final readonly class ProcessGitCommandRunner implements GitCommandRunner
 {
-    public function __construct(
-        private string $projectRoot,
-    ) {
-        Assert::directory($projectRoot, 'Project root must be a directory');
+    private string $repositoryRoot;
+
+    /**
+     * @param string $directory Any directory in the repository. Commands run from the repository root, so that every
+     *                          path git reads or prints is relative to it.
+     */
+    public function __construct(string $directory)
+    {
+        Assert::directory($directory, 'Project root must be a directory');
+
+        $this->repositoryRoot = $this->runIn($directory, ['rev-parse', '--show-toplevel'])[0];
     }
 
     public function run(array $args): array
     {
-        $command = sprintf(
-            'cd %s && git %s 2>&1',
-            escapeshellarg($this->projectRoot),
-            implode(' ', array_map(escapeshellarg(...), $args)),
+        return $this->runIn($this->repositoryRoot, $args);
+    }
+
+    /**
+     * @param list<string> $args
+     *
+     * @return list<string>
+     */
+    private function runIn(string $directory, array $args): array
+    {
+        // Git warns on stderr even when it succeeds, so stderr must stay out of the output.
+        $stderr = tmpfile();
+        Assert::resource($stderr, null, 'Failed to create a temporary file');
+
+        // Without core.quotePath=false, git prints src/Café.php as "src/Caf\303\251.php".
+        $process = proc_open( // @phpstan-ignore disallowed.function
+            ['git', '--literal-pathspecs', '-c', 'core.quotePath=false', ...$args],
+            [1 => ['pipe', 'w'], 2 => $stderr],
+            $pipes,
+            $directory,
         );
+        Assert::resource($process, null, 'Failed to run git');
 
-        exec($command, $output, $exitCode); // @phpstan-ignore disallowed.function
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $exitCode = proc_close($process);
 
-        Assert::same($exitCode, 0, sprintf("git command failed (exit %d):\n%s", $exitCode, implode("\n", $output)));
+        rewind($stderr);
+        Assert::same($exitCode, 0, sprintf("git command failed (exit %d):\n%s", $exitCode, trim((string) stream_get_contents($stderr))));
 
-        return $output;
+        return '' === $output ? [] : explode("\n", rtrim($output, "\n"));
     }
 }

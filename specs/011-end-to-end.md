@@ -9,3 +9,10 @@ A full pipeline test using a real git repository:
 5. Run dits with the TCR.
 6. Verify the correct tests are selected.
 7. Clean up.
+
+Cases that depend on how git itself behaves are also covered with a real repository:
+
+- running from a subdirectory
+- a changed file with a non-ASCII name
+- a changed file that `.gitattributes` marks as binary
+- a TCR whose commit isn't in the repository, or is really a git option such as `--output=file`

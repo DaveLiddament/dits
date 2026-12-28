@@ -6,8 +6,16 @@ namespace DaveLiddament\TestSelector\Tests\EndToEnd;
 
 use DaveLiddament\TestSelector\Command\DitsCommand;
 use DaveLiddament\TestSelector\Command\GenerateTcrCommand;
+use DaveLiddament\TestSelector\Coverage\CommitIdentifier;
+use DaveLiddament\TestSelector\Coverage\LineCoverage;
+use DaveLiddament\TestSelector\Coverage\TestCoverage;
+use DaveLiddament\TestSelector\Coverage\TestCoverageReport;
+use DaveLiddament\TestSelector\Coverage\TestName;
 use DaveLiddament\TestSelector\DiffFinder\ProcessGitCommandRunner;
+use DaveLiddament\TestSelector\Serializer\TestCoverageReportSerializer;
+use DaveLiddament\TestSelector\Tests\TempDirectory;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Ticket;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
@@ -35,7 +43,7 @@ final class EndToEndTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDirectory($this->tempDir);
+        TempDirectory::remove($this->tempDir);
     }
 
     #[Test]
@@ -105,6 +113,67 @@ final class EndToEndTest extends TestCase
         self::assertSame('', $output);
     }
 
+    #[Test]
+    public function selectsTestsWhenRunFromSubdirectory(): void
+    {
+        $this->initRepo();
+        $this->writeSourceFiles();
+        $this->git('add', '.');
+        $this->git('commit', '-m', 'Initial commit');
+
+        $this->modifyFileLine($this->tempDir.'/src/Calculator.php', 11, '        return $a + $b + 0;');
+
+        $output = $this->runDits($this->generateTcr(), 'src', ['--include-unstaged' => true]);
+
+        self::assertSame('App\Tests\CalculatorTest::add', $output);
+    }
+
+    #[Test]
+    public function selectsTestsForFileNameWithNonAsciiCharacters(): void
+    {
+        $this->initRepo();
+        file_put_contents($this->tempDir.'/src/Café.php', "<?php\nreturn 1;\n");
+        $this->git('add', '.');
+        $this->git('commit', '-m', 'Initial commit');
+        $tcrJson = $this->createTcr($this->headCommit(), 'src/Café.php', 2);
+
+        file_put_contents($this->tempDir.'/src/Café.php', "<?php\nreturn 2;\n");
+
+        self::assertSame('App\Tests\SomeTest::test', $this->runDits($tcrJson, '', ['--include-unstaged' => true]));
+    }
+
+    #[Test]
+    public function selectsTestsWhenGitTreatsTheFileAsBinary(): void
+    {
+        $this->initRepo();
+        file_put_contents($this->tempDir.'/.gitattributes', "*.php binary\n");
+        file_put_contents($this->tempDir.'/src/Foo.php', "<?php\nreturn 1;\n");
+        $this->git('add', '.');
+        $this->git('commit', '-m', 'Initial commit');
+        $tcrJson = $this->createTcr($this->headCommit(), 'src/Foo.php', 2);
+
+        file_put_contents($this->tempDir.'/src/Foo.php', "<?php\nreturn 2;\n");
+
+        self::assertSame('App\Tests\SomeTest::test', $this->runDits($tcrJson, '', ['--include-unstaged' => true]));
+    }
+
+    #[Test]
+    #[TestWith(['1234567890123456789012345678901234567890'], 'full SHA')]
+    #[TestWith(['1234567'], 'short SHA')]
+    #[TestWith(['--output=created-by-dits'], 'git option')]
+    public function commitThatDoesNotExistIsReported(string $commit): void
+    {
+        $this->initRepo();
+        $this->writeSourceFiles();
+        $this->git('add', '.');
+        $this->git('commit', '-m', 'Initial commit');
+
+        $output = $this->runDits($this->createTcr($commit, 'src/Calculator.php', 11), '', ['--include-unstaged' => true], 2);
+
+        self::assertStringContainsString(sprintf('Commit %s not found in local repo', $commit), $output);
+        self::assertFileDoesNotExist($this->tempDir.'/created-by-dits');
+    }
+
     private function initRepo(): void
     {
         $this->git('init');
@@ -161,8 +230,6 @@ final class EndToEndTest extends TestCase
         $coverageFixturesDir = realpath(__DIR__.'/../Unit/CoverageParser/Fixtures');
         self::assertNotFalse($coverageFixturesDir);
 
-        $commitSha = trim($this->gitOutput('rev-parse', 'HEAD'));
-
         $application = new Application();
         $application->add(new GenerateTcrCommand());
         $tester = new CommandTester($application->find('generate-tcr'));
@@ -170,7 +237,7 @@ final class EndToEndTest extends TestCase
         $tester->execute([
             'coverage-xml-dir' => $coverageFixturesDir,
             '--source-dir' => 'src/',
-            '--commit' => $commitSha,
+            '--commit' => $this->headCommit(),
         ]);
 
         self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
@@ -178,18 +245,37 @@ final class EndToEndTest extends TestCase
         return $tester->getDisplay();
     }
 
-    private function runDits(string $tcrJson): string
+    private function headCommit(): string
     {
-        $gitRunner = new ProcessGitCommandRunner($this->tempDir);
+        return trim($this->gitOutput('rev-parse', 'HEAD'));
+    }
+
+    /**
+     * A TCR in which App\Tests\SomeTest::test covers one line.
+     */
+    private function createTcr(string $commit, string $fileName, int $lineNumber): string
+    {
+        return (new TestCoverageReportSerializer())->toJson(new TestCoverageReport(
+            new CommitIdentifier($commit),
+            new TestCoverage(new TestName('App\Tests\SomeTest::test'), new LineCoverage($fileName, $lineNumber)),
+        ));
+    }
+
+    /**
+     * @param array<string, string|bool> $options
+     */
+    private function runDits(string $tcrJson, string $subdirectory = '', array $options = [], int $expectedExitCode = 0): string
+    {
+        $gitRunner = new ProcessGitCommandRunner($this->tempDir.'/'.$subdirectory);
         $ditsCommand = new DitsCommand(gitCommandRunner: $gitRunner, stdinOverride: $tcrJson);
 
         $application = new Application();
         $application->add($ditsCommand);
         $tester = new CommandTester($application->find('dits'));
 
-        $tester->execute(['--format' => 'list']);
+        $tester->execute(['--format' => 'list', ...$options]);
 
-        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertSame($expectedExitCode, $tester->getStatusCode(), $tester->getDisplay());
 
         return trim($tester->getDisplay());
     }
@@ -225,32 +311,5 @@ final class EndToEndTest extends TestCase
         self::assertSame(0, $exitCode, sprintf("git %s failed:\n%s", implode(' ', $args), implode("\n", $output)));
 
         return implode("\n", $output);
-    }
-
-    private function removeDirectory(string $dir): void
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        $items = scandir($dir);
-        if (false === $items) {
-            return;
-        }
-
-        foreach ($items as $item) {
-            if ('.' === $item || '..' === $item) {
-                continue;
-            }
-
-            $path = $dir.'/'.$item;
-            if (is_dir($path)) {
-                $this->removeDirectory($path);
-            } else {
-                unlink($path);
-            }
-        }
-
-        rmdir($dir);
     }
 }
