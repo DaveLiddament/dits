@@ -198,6 +198,55 @@ final class DitsCommandTest extends TestCase
     }
 
     #[Test]
+    public function unknownEffectSelectsEveryTestAndSaysWhy(): void
+    {
+        $commandTester = $this->createCommandTester(self::TCR_JSON, ["D\tphpunit.xml"], []);
+
+        $commandTester->execute(['--format' => 'list'], ['capture_stderr_separately' => true]);
+
+        self::assertSame("App\Tests\FooTest::testBar\nApp\Tests\BazTest::testQux\n", $commandTester->getDisplay());
+        self::assertStringContainsString('cannot tell which tests phpunit.xml affects', $commandTester->getErrorOutput());
+
+        // PHPUnit runs the whole suite if there is no filter
+        $commandTester->execute(['--format' => 'phpunit-filter'], ['capture_stderr_separately' => true]);
+
+        self::assertSame('', $commandTester->getDisplay());
+    }
+
+    #[Test]
+    public function newTestClassIsInFilterButCannotBeListed(): void
+    {
+        $commandTester = $this->createCommandTester(self::TCR_JSON, ["A\ttests/NewTest.php"], []);
+
+        $commandTester->execute(['--format' => 'phpunit-filter'], ['capture_stderr_separately' => true]);
+
+        self::assertStringContainsString('(NewTest)::', $commandTester->getDisplay());
+        self::assertSame('', $commandTester->getErrorOutput());
+
+        $commandTester->execute(['--format' => 'json'], ['capture_stderr_separately' => true]);
+
+        self::assertSame("[]\n", $commandTester->getDisplay());
+        self::assertStringContainsString('New tests in NewTest are missing', $commandTester->getErrorOutput());
+    }
+
+    #[Test]
+    public function warnsAboutUncommittedChangesUnlessTheyAreIncluded(): void
+    {
+        $gitRunner = new FakeGitCommandRunner();
+        $gitRunner->addResponse('rev-parse', ['abc123']);
+        $gitRunner->addResponse('status', [' M src/Foo.php']);
+        $commandTester = $this->buildCommandTester(self::TCR_JSON, $gitRunner);
+
+        $commandTester->execute([], ['capture_stderr_separately' => true]);
+
+        self::assertStringContainsString('Uncommitted changes are ignored', $commandTester->getErrorOutput());
+
+        $commandTester->execute(['--include-unstaged' => true], ['capture_stderr_separately' => true]);
+
+        self::assertSame('', $commandTester->getErrorOutput());
+    }
+
+    #[Test]
     public function unknownFormatReturnsInputError(): void
     {
         $commandTester = $this->createCommandTester(self::TCR_JSON, [], []);

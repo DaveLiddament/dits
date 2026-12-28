@@ -82,7 +82,7 @@ final class TestSelectorSpecExamplesTest extends TestCase
     public function example7StatementRemoved(): void
     {
         // Insertion at start (line 1) + removal of line 7 (} else {)
-        // Line 1 fuzz → line 2 (both tests). Line 7 fuzz → line 6 (Test 1), line 8 (Test 2).
+        // Line 1 fuzz → line 2 (both tests). Line 7 isn't covered → all tests covering the file.
         $this->assertSelectedTests('example7.php', ['Test1', 'Test2']);
     }
 
@@ -95,7 +95,7 @@ final class TestSelectorSpecExamplesTest extends TestCase
         $differences = $this->buildDifferences($afterFixture);
 
         $selector = new TestSelector();
-        $selected = $selector->selectTests($report, $differences);
+        $selected = $selector->selectTests($report, $differences)->tests;
 
         $selectedNames = array_map(static fn (TestName $t): string => $t->testName, $selected);
         sort($selectedNames);

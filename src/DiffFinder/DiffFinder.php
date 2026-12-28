@@ -37,7 +37,7 @@ final readonly class DiffFinder
                 continue;
             }
 
-            [$status, $fileName] = $parsed;
+            [$status, $fileName, $newFileName] = $parsed;
 
             if ('M' === $status) {
                 /** @infection-ignore-all Equivalent mutant: ArrayItemRemoval/spread mutations on the git command args produce different (broken) git invocations, but the FakeGitCommandRunner in tests pattern-matches on a substring so the broken commands still return the same fake output. Real-world breakage would be caught by the end-to-end test. */
@@ -45,8 +45,16 @@ final readonly class DiffFinder
                     'diff', '--unified=0', '--inter-hunk-context=0', '--text', '--no-textconv', '--no-color', '--no-ext-diff', $ref, '--', $fileName,
                 ]);
                 $lineDiffs = [...$lineDiffs, ...$this->parseUnifiedDiff($diffOutput, $fileName)];
-            } else {
+
+                continue;
+            }
+
+            if ('A' !== $status) {
                 $fileDiffs[] = new FileDiff($fileName);
+            }
+
+            if ('D' !== $status) {
+                $fileDiffs[] = new FileDiff($newFileName, isNew: true);
             }
         }
 
@@ -55,6 +63,11 @@ final readonly class DiffFinder
         }
 
         return new Differences($fileDiffs, $lineDiffs);
+    }
+
+    public function hasUncommittedChanges(): bool
+    {
+        return [] !== $this->gitCommandRunner->run(['status', '--porcelain', '--untracked-files=no']);
     }
 
     /**
@@ -85,7 +98,7 @@ final readonly class DiffFinder
             /** @infection-ignore-all Equivalent mutant: test fixture lines have no leading/trailing whitespace */
             $line = trim($line);
             if ('' !== $line) {
-                $fileDiffs[] = new FileDiff($line);
+                $fileDiffs[] = new FileDiff($line, isNew: true);
             }
         }
 
@@ -93,7 +106,7 @@ final readonly class DiffFinder
     }
 
     /**
-     * @return array{string, string}|null
+     * @return array{string, string, string}|null status, old file name, new file name
      */
     private function parseNameStatusLine(string $line): ?array
     {
@@ -110,15 +123,8 @@ final readonly class DiffFinder
             return null;
         }
 
-        $status = $parts[0][0];
-
-        // For renames (R100), use the old file name for coverage matching
-        if ('R' === $status) {
-            /** @infection-ignore-all Equivalent mutant: the fall-through return below also returns ['R', $parts[1]] since $status is 'R' */
-            return ['R', $parts[1]];
-        }
-
-        return [$status, $parts[1]];
+        // Only renames (R100) have a second file name
+        return [$parts[0][0], $parts[1], $parts[2] ?? $parts[1]];
     }
 
     /**
@@ -136,21 +142,20 @@ final readonly class DiffFinder
 
         foreach ($diffLines as $line) {
             // Git omits a count of 1: "@@ -5 +5,2 @@" replaces line 5 with two lines.
-            if (1 !== preg_match('/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/', $line, $matches, \PREG_UNMATCHED_AS_NULL)) {
+            if (1 !== preg_match('/^@@ -(\d+)(?:,(\d+))? /', $line, $matches)) {
                 continue;
             }
 
-            $oldLine = (int) $matches[1];
-            $endOfRemovedLines = $oldLine + (int) ($matches[2] ?? 1);
+            $firstLine = (int) $matches[1];
+            $removedLines = (int) ($matches[2] ?? 1);
 
-            for (; $oldLine < $endOfRemovedLines; ++$oldLine) {
-                $lineDiffs[] = new LineDiff($fileName, $oldLine);
+            if (0 === $removedLines) {
+                // Lines were inserted after this one. It is 0 if they were inserted before line 1.
+                $lineDiffs[] = new LineDiff($fileName, max(1, $firstLine), isInsertion: true);
             }
 
-            if ('0' !== ($matches[3] ?? '1')) {
-                // For a pure insertion ("@@ -N,0 +M,count @@") this is N, the line the insertion comes after.
-                // N is 0 when the insertion is before line 1.
-                $lineDiffs[] = new LineDiff($fileName, max(1, $oldLine));
+            for ($i = 0; $i < $removedLines; ++$i) {
+                $lineDiffs[] = new LineDiff($fileName, $firstLine + $i);
             }
         }
 

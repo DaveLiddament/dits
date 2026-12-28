@@ -11,6 +11,18 @@ final class DitsConfig
     private bool $includeUnstaged = false;
     private string $format = 'list';
     private ?string $output = null;
+    /** @var list<string> files in most projects that don't affect tests, and tcr.json, the README's name for the TCR */
+    private array $ignoredPaths = [
+        '*.md',
+        '.editorconfig',
+        '.gitattributes',
+        '.github/',
+        '.gitignore',
+        'LICENCE',
+        'LICENSE',
+        'docs/',
+        'tcr.json',
+    ];
 
     private function __construct()
     {
@@ -79,5 +91,27 @@ final class DitsConfig
     public function getOutput(): ?string
     {
         return $this->output;
+    }
+
+    /**
+     * Adds files that don't affect tests, so that changing them doesn't run the whole suite.
+     *
+     * @param string ...$paths Relative to the project root. A path ending in "/" is a directory. Others are fnmatch()
+     *                         patterns, in which "*" doesn't match "/".
+     */
+    public function ignore(string ...$paths): self
+    {
+        /** @infection-ignore-all Equivalent mutant: array_values is only needed for type narrowing */
+        $this->ignoredPaths = [...$this->ignoredPaths, ...array_values($paths)];
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getIgnoredPaths(): array
+    {
+        return $this->ignoredPaths;
     }
 }

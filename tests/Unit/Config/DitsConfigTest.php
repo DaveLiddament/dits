@@ -40,4 +40,16 @@ final class DitsConfigTest extends TestCase
         self::assertSame('json', $config->getFormat());
         self::assertSame('coverage.json', $config->getOutput());
     }
+
+    #[Test]
+    public function ignoreAddsToTheDefaultIgnoredPaths(): void
+    {
+        $defaults = DitsConfig::create()->getIgnoredPaths();
+
+        self::assertContains('*.md', $defaults);
+        self::assertSame(
+            [...$defaults, 'assets/', '*.txt', 'Makefile'],
+            DitsConfig::create()->ignore('assets/', '*.txt')->ignore('Makefile')->getIgnoredPaths(),
+        );
+    }
 }

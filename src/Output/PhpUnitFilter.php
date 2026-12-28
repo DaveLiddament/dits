@@ -25,12 +25,13 @@ final readonly class PhpUnitFilter
      * the coverage report does.
      *
      * @param list<TestName> $tests
+     * @param list<string>   $testClasses class names without namespace, of which every test is selected
      *
      * @return string|null null if no filter can select these tests, so the whole suite must run
      */
-    public function create(array $tests): ?string
+    public function create(array $tests, array $testClasses = []): ?string
     {
-        if ([] === $tests) {
+        if ([] === $tests && [] === $testClasses) {
             return $this->toOption('(?!)');
         }
 
@@ -41,7 +42,15 @@ final readonly class PhpUnitFilter
                 return null;
             }
 
-            $methods[preg_quote($matches[1])][$matches[2]] = $matches[2];
+            if (!\in_array($test->getShortClassName(), $testClasses, true)) {
+                $methods[preg_quote($matches[1])][$matches[2]] = $matches[2];
+            }
+        }
+
+        foreach ($testClasses as $testClass) {
+            if (1 !== preg_match('/^[\w\x80-\xff]+$/', $testClass)) {
+                return null;
+            }
         }
 
         $patterns = [];
@@ -49,9 +58,11 @@ final readonly class PhpUnitFilter
             $patterns[] = $class.'::('.implode('|', $classMethods).')';
         }
 
-        $candidates = [
-            $this->toOption('^('.implode('|', $patterns).')(\s|$)'),
-            $this->toOption('^('.implode('|', array_keys($methods)).')::'),
+        $wholeClasses = [] === $testClasses ? [] : ['(^|\\\\)('.implode('|', $testClasses).')::'];
+
+        $candidates = [] === $methods ? [$this->toOption(...$wholeClasses)] : [
+            $this->toOption('^('.implode('|', $patterns).')(\s|$)', ...$wholeClasses),
+            $this->toOption('^('.implode('|', array_keys($methods)).')::', ...$wholeClasses),
         ];
 
         foreach ($candidates as $candidate) {
@@ -63,8 +74,8 @@ final readonly class PhpUnitFilter
         return null;
     }
 
-    private function toOption(string $pattern): string
+    private function toOption(string ...$patterns): string
     {
-        return "--filter='".$pattern."'";
+        return "--filter='".implode('|', $patterns)."'";
     }
 }

@@ -33,6 +33,11 @@ All methods are optional — omitted values use defaults.
 | `output(string)` | stdout | generate-tcr |
 | `includeUnstaged()` | `false` | dits |
 | `format(string)` | `list` | dits |
+| `ignore(string ...)` | see below | dits |
+
+### `ignore`
+
+Adds files that don't affect tests, so that changing them doesn't run the whole suite. Paths are relative to the project root. A path ending in `/` is a directory. Others are patterns, in which `*` doesn't match `/`. These are always ignored: `*.md`, `.editorconfig`, `.gitattributes`, `.github/`, `.gitignore`, `LICENCE`, `LICENSE`, `docs/` and `tcr.json`.
 
 ## CLI override
 

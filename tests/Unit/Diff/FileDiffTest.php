@@ -18,6 +18,7 @@ final class FileDiffTest extends TestCase
         $fileDiff = new FileDiff('src/Service/Logger.php');
 
         self::assertSame('src/Service/Logger.php', $fileDiff->fileName);
+        self::assertFalse($fileDiff->isNew);
     }
 
     #[Test]

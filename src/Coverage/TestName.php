@@ -13,4 +13,14 @@ readonly class TestName
     ) {
         Assert::notEmpty($testName, 'Test name must not be empty');
     }
+
+    /**
+     * @return string test class without its namespace
+     */
+    public function getShortClassName(): string
+    {
+        $class = explode('::', $this->testName)[0];
+
+        return substr((string) strrchr('\\'.$class, '\\'), 1);
+    }
 }

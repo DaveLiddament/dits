@@ -2,23 +2,44 @@
 
 Given a `TestCoverageReport` and a `Differences` object, determine which tests need to run.
 
+The rule behind all of this: a slow run is safer than a false pass. When the effect of a change is unknown, select more tests.
+
 ## Logic
 
 Build inverse indexes from the coverage report (one pass through the coverage data):
 - `fileToTests` — file name → set of tests covering any line in that file
 - `fileLineToTests` — file name + line number → set of tests covering that exact line
+- `classToTests` — test class without namespace → its tests
 
-Then iterate the diffs:
-1. For each `FileDiff`, union the result with all tests covering that file.
-2. For each `LineDiff`, union the result with all tests covering line, line-1, and line+1 (the ±1 fuzz catches insertions and changes to adjacent non-executable lines).
+Then iterate the diffs. A file that matches an ignored path is skipped.
 
-Returns the list of `TestName` for tests that need to run, deduplicated.
+### Files with coverage
 
-This is the inverse of the naive approach — we iterate the (small) diff and look up affected tests, rather than iterating every coverage entry to check if it's affected. This scales with diff size rather than coverage size.
+- A removed file selects all tests covering it.
+- A changed line that tests execute selects the tests covering that line and the lines directly before and after it.
+- Inserted lines do the same if the line before or after them is executed.
+- Any other changed or inserted line selects all tests covering the file. It may be a constant, a default value or a method signature, which can affect any test that uses the file.
 
-The fuzz radius is exactly ±1: it includes `lineNumber - 1`, `lineNumber`, and `lineNumber + 1`. A coverage entry exactly two lines away from a diff is NOT matched.
+### Files without coverage
 
+| File | Selects |
+|---|---|
+| Changed file named after a test class in the TCR | All tests in that class |
+| New `*Test.php` file | All tests in that class |
+| Deleted file named after a test class in the TCR | Nothing |
+| Other new PHP file | Nothing. Existing code can only use it if it changed too |
+| Anything else, such as `phpunit.xml`, `composer.lock`, a base test case, an interface or a fixture | Every test |
 
+Test classes are matched by file name, without looking at the namespace. PHPUnit requires a test class to be named after its file.
+
+## Result
+
+A `Selection` holds:
+- `tests` — the `TestName`s in the TCR to run, deduplicated
+- `testClasses` — new and changed test classes. They may have tests that aren't in the TCR, so all their tests must run
+- `undeterminedFile` — the first file that caused every test to be selected, or null
+
+We iterate the (small) diff and look up affected tests, rather than iterating every coverage entry to check if it's affected. This scales with diff size rather than coverage size.
 
 ## Examples
 
