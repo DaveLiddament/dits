@@ -10,13 +10,16 @@ use DaveLiddament\TestSelector\DiffFinder\CommitNotFoundException;
 use DaveLiddament\TestSelector\DiffFinder\DiffFinder;
 use DaveLiddament\TestSelector\DiffFinder\GitCommandRunner;
 use DaveLiddament\TestSelector\DiffFinder\ProcessGitCommandRunner;
+use DaveLiddament\TestSelector\Output\PhpUnitFilter;
 use DaveLiddament\TestSelector\Serializer\TestCoverageReportSerializer;
 use DaveLiddament\TestSelector\TestSelector\TestSelector;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'dits',
@@ -26,6 +29,7 @@ final class DitsCommand extends Command
 {
     private const int EXIT_INPUT_ERROR = 1;
     private const int EXIT_GIT_ERROR = 2;
+    private const array FORMATS = ['list', 'phpunit-filter', 'json'];
 
     /**
      * @param string|null $stdinOverride If provided, used instead of reading php://stdin (for testing)
@@ -36,6 +40,7 @@ final class DitsCommand extends Command
         private readonly TestSelector $testSelector = new TestSelector(),
         private readonly ConfigLoader $configLoader = new ConfigLoader(),
         private readonly ?string $stdinOverride = null,
+        private readonly PhpUnitFilter $phpUnitFilter = new PhpUnitFilter(),
     ) {
         parent::__construct();
     }
@@ -53,7 +58,7 @@ final class DitsCommand extends Command
             'format',
             'f',
             InputOption::VALUE_REQUIRED,
-            'Output format: list, phpunit-filter, json',
+            'Output format: '.implode(', ', self::FORMATS),
         );
 
         $this->addOption(
@@ -66,13 +71,31 @@ final class DitsCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // stdout is read by other tools, so errors must not go there
+        $errorOutput = (new SymfonyStyle($input, $output))->getErrorStyle();
+
         /** @var string|null $configPath */
         $configPath = $input->getOption('config');
 
         try {
             $config = $this->configLoader->load($configPath);
         } catch (\Throwable $e) {
-            $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
+            $errorOutput->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($e->getMessage())));
+
+            return self::EXIT_INPUT_ERROR;
+        }
+
+        // CLI --format overrides config
+        /** @var string|null $formatOption */
+        $formatOption = $input->getOption('format');
+        $format = $formatOption ?? $config->getFormat();
+
+        if (!\in_array($format, self::FORMATS, true)) {
+            $errorOutput->writeln(sprintf(
+                '<error>Unknown format "%s". Use one of: %s.</error>',
+                OutputFormatter::escape($format),
+                implode(', ', self::FORMATS),
+            ));
 
             return self::EXIT_INPUT_ERROR;
         }
@@ -80,7 +103,7 @@ final class DitsCommand extends Command
         $stdinContent = $this->readStdin();
 
         if ('' === $stdinContent) {
-            $output->writeln('<error>No input received on stdin. Pipe a TCR JSON file.</error>');
+            $errorOutput->writeln('<error>No input received on stdin. Pipe a TCR JSON file.</error>');
 
             return self::EXIT_INPUT_ERROR;
         }
@@ -88,7 +111,7 @@ final class DitsCommand extends Command
         try {
             $report = $this->serializer->fromJson($stdinContent);
         } catch (\Throwable $e) {
-            $output->writeln(sprintf('<error>Failed to parse TCR JSON from stdin: %s</error>', $e->getMessage()));
+            $errorOutput->writeln(sprintf('<error>Failed to parse TCR JSON from stdin: %s</error>', OutputFormatter::escape($e->getMessage())));
 
             return self::EXIT_INPUT_ERROR;
         }
@@ -103,44 +126,34 @@ final class DitsCommand extends Command
             $diffFinder = new DiffFinder($gitRunner);
             $differences = $diffFinder->find($commitRef, $includeUnstaged);
         } catch (CommitNotFoundException) {
-            $output->writeln(sprintf(
+            $errorOutput->writeln(sprintf(
                 '<error>Commit %s not found in local repo. Run all tests or fetch the commit.</error>',
-                $commitRef,
+                OutputFormatter::escape($commitRef),
             ));
 
             return self::EXIT_GIT_ERROR;
         } catch (\Throwable $e) {
-            $output->writeln(sprintf('<error>Git diff failed: %s</error>', $e->getMessage()));
+            $errorOutput->writeln(sprintf('<error>Git diff failed: %s</error>', OutputFormatter::escape($e->getMessage())));
 
             return self::EXIT_GIT_ERROR;
         }
 
         $selectedTests = $this->testSelector->selectTests($report, $differences);
 
-        // CLI --format overrides config
-        /** @var string|null $formatOption */
-        $formatOption = $input->getOption('format');
-        $format = $formatOption ?? $config->getFormat();
+        $text = match ($format) {
+            'phpunit-filter' => $this->phpUnitFilter->create($selectedTests),
+            'json' => $this->formatJson($selectedTests),
+            default => $this->formatList($selectedTests),
+        };
 
-        $this->writeOutput($output, $selectedTests, $format);
-
-        return Command::SUCCESS;
-    }
-
-    /**
-     * @param list<TestName> $tests
-     */
-    private function writeOutput(OutputInterface $output, array $tests, string $format): void
-    {
-        if ([] === $tests) {
-            return;
+        if (null === $text) {
+            $errorOutput->writeln('<comment>Running the whole suite: the selected tests cannot be expressed as a PHPUnit filter.</comment>');
+        } elseif ('' !== $text) {
+            // Raw, because a data set name may contain something that looks like a Symfony style tag
+            $output->writeln($text, OutputInterface::OUTPUT_RAW);
         }
 
-        match ($format) {
-            'phpunit-filter' => $output->writeln($this->formatPhpUnitFilter($tests)),
-            'json' => $output->writeln($this->formatJson($tests)),
-            default => $output->writeln($this->formatList($tests)),
-        };
+        return Command::SUCCESS;
     }
 
     /**
@@ -152,19 +165,6 @@ final class DitsCommand extends Command
             static fn (TestName $t): string => $t->testName,
             $tests,
         ));
-    }
-
-    /**
-     * @param list<TestName> $tests
-     */
-    private function formatPhpUnitFilter(array $tests): string
-    {
-        $escaped = array_map(
-            static fn (TestName $t): string => str_replace('\\', '\\\\', $t->testName),
-            $tests,
-        );
-
-        return "--filter='".implode('|', $escaped)."'";
     }
 
     /**

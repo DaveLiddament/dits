@@ -10,10 +10,12 @@ use DaveLiddament\TestSelector\CoverageParser\PhpUnitCoverageXmlParser;
 use DaveLiddament\TestSelector\Serializer\TestCoverageReportSerializer;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'generate-tcr',
@@ -68,13 +70,16 @@ final class GenerateTcrCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // stdout is read by other tools, so errors must not go there
+        $errorOutput = (new SymfonyStyle($input, $output))->getErrorStyle();
+
         /** @var string|null $configPath */
         $configPath = $input->getOption('config');
 
         try {
             $config = $this->configLoader->load($configPath);
         } catch (\Throwable $e) {
-            $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
+            $errorOutput->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($e->getMessage())));
 
             return Command::FAILURE;
         }
@@ -101,14 +106,14 @@ final class GenerateTcrCommand extends Command
         if (null !== $outputPath) {
             $result = file_put_contents($outputPath, $json."\n");
             if (false === $result) {
-                $output->writeln(sprintf('<error>Failed to write to file: %s</error>', $outputPath));
+                $errorOutput->writeln(sprintf('<error>Failed to write to file: %s</error>', OutputFormatter::escape($outputPath)));
 
                 return Command::FAILURE;
             }
 
             $output->writeln(sprintf('TCR written to %s', $outputPath));
         } else {
-            $output->writeln($json);
+            $output->writeln($json, OutputInterface::OUTPUT_RAW);
         }
 
         return Command::SUCCESS;

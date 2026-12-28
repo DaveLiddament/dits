@@ -16,3 +16,11 @@ Cases that depend on how git itself behaves are also covered with a real reposit
 - a changed file with a non-ASCII name
 - a changed file that `.gitattributes` marks as binary
 - a TCR whose commit isn't in the repository, or is really a git option such as `--output=file`
+
+## Running the selected tests
+
+The README's commands are run in a shell, with real coverage and a real PHPUnit, to check which tests PHPUnit then runs:
+
+- a change runs only the tests affected by it, with all their data sets, whatever the data sets are called
+- no change runs nothing
+- if `dits` fails, everything runs, and the error is on stderr
