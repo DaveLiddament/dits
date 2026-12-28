@@ -21,4 +21,4 @@ Streams the merged TCR as JSON to stdout. The merged report contains **all** `te
 
 ## Errors
 
-If any input file is missing, unreadable, or contains an unsupported TCR version, the command fails with exit code 1 and prints a clear error message identifying the offending file.
+If any input file is missing, unreadable, or contains an unsupported TCR version, the command fails with exit code 1 and prints a clear error message identifying the offending file to stderr.

@@ -35,8 +35,10 @@ bin/dits < tcr.json
 Pipe the output directly into PHPUnit:
 
 ```bash
-phpunit $(bin/dits --format=phpunit-filter < tcr.json)
+phpunit --do-not-fail-on-empty-test-suite $(bin/dits --format=phpunit-filter < tcr.json)
 ```
+
+If nothing needs to run, PHPUnit runs no tests. PHPUnit 13 counts that as a failure unless you pass `--do-not-fail-on-empty-test-suite`. If `dits` fails, the error goes to stderr and PHPUnit runs the whole suite.
 
 ## Installation
 
@@ -60,6 +62,7 @@ bin/generate-tcr <coverage-xml-dir> [options]
 **Options:**
 - `--source-dir`, `-s` (default: `src/`) — source directory relative to project root
 - `--commit`, `-c` — commit SHA to record; defaults to `git rev-parse HEAD`
+- `--output`, `-o` — write the TCR to a file instead of stdout
 - `--config` — path to config file
 
 **Example:**
@@ -102,9 +105,9 @@ App\Tests\FooTest::testBar
 App\Tests\BazTest::testQux
 ```
 
-`phpunit-filter` — ready for PHPUnit's `--filter` flag:
+`phpunit-filter` — PHPUnit's `--filter` option. A test with a data provider is run with all its data sets:
 ```
---filter='App\\Tests\\FooTest::testBar|App\\Tests\\BazTest::testQux'
+--filter='^(App\\Tests\\FooTest::(testBar)|App\\Tests\\BazTest::(testQux))(\s|$)'
 ```
 
 `json` — JSON array:
@@ -133,6 +136,7 @@ return DitsConfig::create()
 |---|---|---|
 | `sourceDir(string)` | `src/` | generate-tcr |
 | `commit(string)` | `git rev-parse HEAD` | generate-tcr |
+| `output(string)` | stdout | generate-tcr |
 | `includeUnstaged()` | `false` | dits |
 | `format(string)` | `list` | dits |
 
@@ -159,10 +163,10 @@ bin/generate-tcr build/coverage-xml > tcr.json
 ```bash
 # Fetch the latest TCR from wherever it's stored
 # Then run only the affected tests:
-phpunit $(bin/dits --format=phpunit-filter -u < tcr.json)
+phpunit --do-not-fail-on-empty-test-suite $(bin/dits --format=phpunit-filter -u < tcr.json)
 ```
 
-If no tests are selected (nothing changed that matches coverage), the output is empty and PHPUnit runs with an empty filter (running nothing).
+If no tests are selected, `phpunit-filter` prints a filter that matches nothing, so PHPUnit runs nothing.
 
 ## How Test Selection Works
 

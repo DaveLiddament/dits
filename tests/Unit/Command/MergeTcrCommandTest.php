@@ -109,4 +109,16 @@ final class MergeTcrCommandTest extends TestCase
         self::assertStringContainsString('tcr_bad_version.json', $this->commandTester->getDisplay());
         self::assertStringContainsString('Unsupported TCR version 99', $this->commandTester->getDisplay());
     }
+
+    #[Test]
+    public function errorsAreWrittenToStderr(): void
+    {
+        $this->commandTester->execute(
+            ['tcr-files' => [self::FIXTURES.'/tcr1.json', '/nonexistent/file.json']],
+            ['capture_stderr_separately' => true],
+        );
+
+        self::assertSame('', $this->commandTester->getDisplay());
+        self::assertStringContainsString('File not found: /nonexistent/file.json', $this->commandTester->getErrorOutput());
+    }
 }

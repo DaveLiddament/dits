@@ -57,16 +57,17 @@ final class DitsCommandTest extends TestCase
     {
         $commandTester = $this->createCommandTester(
             self::TCR_JSON,
-            ["M\tsrc/Foo.php"],
+            ["M\tsrc/Foo.php", "A\tsrc/Baz.php"],
             $this->modifiedFileDiff('src/Foo.php', 10),
         );
 
         $commandTester->execute(['--format' => 'phpunit-filter']);
 
         self::assertSame(0, $commandTester->getStatusCode());
-        $output = trim($commandTester->getDisplay());
-        self::assertStringStartsWith("--filter='", $output);
-        self::assertStringContainsString('App\\\\Tests\\\\FooTest::testBar', $output);
+        self::assertSame(
+            "--filter='^(App\\\\Tests\\\\BazTest::(testQux)|App\\\\Tests\\\\FooTest::(testBar))(\s|$)'",
+            trim($commandTester->getDisplay()),
+        );
     }
 
     #[Test]
@@ -187,23 +188,24 @@ final class DitsCommandTest extends TestCase
     }
 
     #[Test]
-    public function phpunitFilterWithMultipleTests(): void
+    public function jsonFormatOutputsEmptyArrayWhenNoTestsSelected(): void
     {
-        $commandTester = $this->createCommandTester(
-            self::TCR_JSON,
-            [
-                "M\tsrc/Foo.php",
-                "A\tsrc/Baz.php",
-            ],
-            $this->modifiedFileDiff('src/Foo.php', 10),
-        );
+        $commandTester = $this->createCommandTester(self::TCR_JSON, [], []);
 
-        $commandTester->execute(['--format' => 'phpunit-filter']);
+        $commandTester->execute(['--format' => 'json']);
 
-        $output = trim($commandTester->getDisplay());
-        self::assertStringContainsString('|', $output);
-        self::assertStringContainsString('App\\\\Tests\\\\FooTest::testBar', $output);
-        self::assertStringContainsString('App\\\\Tests\\\\BazTest::testQux', $output);
+        self::assertSame('[]', trim($commandTester->getDisplay()));
+    }
+
+    #[Test]
+    public function unknownFormatReturnsInputError(): void
+    {
+        $commandTester = $this->createCommandTester(self::TCR_JSON, [], []);
+
+        $commandTester->execute(['--format' => 'xml']);
+
+        self::assertSame(1, $commandTester->getStatusCode());
+        self::assertStringContainsString('Unknown format "xml". Use one of: list, phpunit-filter, json.', $commandTester->getDisplay());
     }
 
     #[Test]
