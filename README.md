@@ -114,7 +114,7 @@ App\Tests\BazTest::testQux
 
 ## Configuration
 
-Create a `.dits.php` file in your project root:
+Create a `.dits.php` file in your project root. It is also found when you run a command from a subdirectory:
 
 ```php
 <?php

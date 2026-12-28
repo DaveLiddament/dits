@@ -135,6 +135,7 @@ final class TestSelectorSpecExamplesTest extends TestCase
         $diffOutput = DiffFixtureGenerator::generate($beforePath, $afterPath, self::FILE);
 
         $gitRunner = new FakeGitCommandRunner();
+        $gitRunner->addResponse('rev-parse', ['abc123']);
         $gitRunner->addResponse('--name-status', ["M\t".self::FILE]);
         $gitRunner->addResponse('-- '.self::FILE, $diffOutput);
 

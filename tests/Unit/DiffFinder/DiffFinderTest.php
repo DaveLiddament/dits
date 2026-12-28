@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace DaveLiddament\TestSelector\Tests\Unit\DiffFinder;
 
+use DaveLiddament\TestSelector\DiffFinder\CommitNotFoundException;
 use DaveLiddament\TestSelector\DiffFinder\DiffFinder;
+use DaveLiddament\TestSelector\DiffFinder\GitCommandRunner;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Ticket;
 use PHPUnit\Framework\TestCase;
 
@@ -13,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 final class DiffFinderTest extends TestCase
 {
     private const string FIXTURES = __DIR__.'/Fixtures';
+    private const string SHA = '422730b0ad695e75789e645f379392a52d16aa69';
 
     private FakeGitCommandRunner $gitRunner;
     private DiffFinder $diffFinder;
@@ -20,6 +24,7 @@ final class DiffFinderTest extends TestCase
     protected function setUp(): void
     {
         $this->gitRunner = new FakeGitCommandRunner();
+        $this->gitRunner->addResponse('rev-parse', [self::SHA]);
         $this->diffFinder = new DiffFinder($this->gitRunner);
     }
 
@@ -149,7 +154,8 @@ final class DiffFinderTest extends TestCase
     public function includeUnstagedTrueUsesDirectBranchRefAndChecksUntrackedFiles(): void
     {
         $runner = new StrictFakeGitCommandRunner();
-        $runner->addResponse(['diff', '--name-status', '--find-renames', 'main'], ["A\tsrc/Foo.php"]);
+        $runner->addResponse(['rev-parse', '--verify', '--quiet', 'main^{commit}'], [self::SHA]);
+        $runner->addResponse(['diff', '--name-status', '--find-renames', self::SHA], ["A\tsrc/Foo.php"]);
         $runner->addResponse(['ls-files', '--others', '--exclude-standard'], ['src/Untracked.php']);
 
         $diffFinder = new DiffFinder($runner);
@@ -165,7 +171,8 @@ final class DiffFinderTest extends TestCase
     public function includeUnstagedFalseDoesNotCheckUntrackedFiles(): void
     {
         $runner = new StrictFakeGitCommandRunner();
-        $runner->addResponse(['diff', '--name-status', '--find-renames', 'main..HEAD'], ["A\tsrc/Foo.php"]);
+        $runner->addResponse(['rev-parse', '--verify', '--quiet', 'main^{commit}'], [self::SHA]);
+        $runner->addResponse(['diff', '--name-status', '--find-renames', self::SHA.'..HEAD'], ["A\tsrc/Foo.php"]);
 
         $diffFinder = new DiffFinder($runner);
         $differences = $diffFinder->find('main', false);
@@ -228,46 +235,40 @@ final class DiffFinderTest extends TestCase
         self::assertCount(1, $differences->fileDiffs);
     }
 
+    /**
+     * @param list<string> $hunk
+     * @param list<int>    $expectedLineNumbers
+     */
     #[Test]
-    public function malformedHunkHeaderSkipsRemovedLines(): void
+    #[TestWith([['@@ -8 +7,0 @@ S;', '---$i;'], [8]], 'removed line starting with two dashes')]
+    #[TestWith([['@@ -8 +8 @@', '-$i;', '+++$i;'], [8, 9]], 'added line starting with two pluses')]
+    #[TestWith([['@@ -8,2 +7,0 @@', '-a', '-@@ -99 +99 @@'], [8, 9]], 'removed line that looks like a hunk header')]
+    #[TestWith([['@@ -8 +8 @@', '-a', '\ No newline at end of file', '+a'], [8, 9]], 'no newline at end of file')]
+    public function lineNumbersDoNotDependOnLineContent(array $hunk, array $expectedLineNumbers): void
     {
         $this->gitRunner->addResponse('--name-status', ["M\tsrc/Foo.php"]);
-        $this->gitRunner->addResponse('-- src/Foo.php', [
-            'diff --git a/src/Foo.php b/src/Foo.php',
-            '--- a/src/Foo.php',
-            '+++ b/src/Foo.php',
-            '@@ malformed @@',
-            '-old line',
-        ]);
+        $this->gitRunner->addResponse('-- src/Foo.php', ['--- a/src/Foo.php', '+++ b/src/Foo.php', ...$hunk]);
 
         $differences = $this->diffFinder->find('main', true);
 
-        self::assertCount(0, $differences->fileDiffs);
-        self::assertCount(0, $differences->lineDiffs);
+        $lineNumbers = array_map(static fn ($ld): int => $ld->lineNumber, $differences->lineDiffs);
+        self::assertSame($expectedLineNumbers, $lineNumbers);
     }
 
     #[Test]
-    public function fileHeaderLinesAreNotTreatedAsDiffs(): void
+    public function unknownCommitIsReportedAsNotFound(): void
     {
-        // The "--- a/file.php" and "+++ b/file.php" lines start with - and +
-        // but they are file headers, NOT removed/added lines. They must be ignored.
-        $this->gitRunner->addResponse('--name-status', ["M\tsrc/Foo.php"]);
-        $this->gitRunner->addResponse('-- src/Foo.php', [
-            'diff --git a/src/Foo.php b/src/Foo.php',
-            '--- a/src/Foo.php',
-            '+++ b/src/Foo.php',
-            '@@ -10,1 +10,1 @@',
-            '-removed line',
-            '+added line',
-        ]);
+        $runner = new class implements GitCommandRunner {
+            public function run(array $args): array
+            {
+                throw new \InvalidArgumentException('git command failed (exit 1)');
+            }
+        };
 
-        $differences = $this->diffFinder->find('main', true);
+        $this->expectException(CommitNotFoundException::class);
+        $this->expectExceptionMessage('Commit abc123 not found');
 
-        // Should have exactly 2 LineDiffs: one for the removal at 10, one for the insertion at 11.
-        // If --- and +++ were treated as diffs, we'd have more.
-        self::assertCount(2, $differences->lineDiffs);
-        self::assertSame(10, $differences->lineDiffs[0]->lineNumber);
-        self::assertSame(11, $differences->lineDiffs[1]->lineNumber);
+        (new DiffFinder($runner))->find('abc123', true);
     }
 
     #[Test]

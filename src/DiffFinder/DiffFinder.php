@@ -15,9 +15,13 @@ final readonly class DiffFinder
     ) {
     }
 
+    /**
+     * @throws CommitNotFoundException if $branch isn't a commit in this repository
+     */
     public function find(string $branch, bool $includeUnstaged): Differences
     {
-        $ref = $includeUnstaged ? $branch : $branch.'..HEAD';
+        $commit = $this->resolveCommit($branch);
+        $ref = $includeUnstaged ? $commit : $commit.'..HEAD';
 
         $nameStatusOutput = $this->gitCommandRunner->run([
             'diff', '--name-status', '--find-renames', $ref,
@@ -38,7 +42,7 @@ final readonly class DiffFinder
             if ('M' === $status) {
                 /** @infection-ignore-all Equivalent mutant: ArrayItemRemoval/spread mutations on the git command args produce different (broken) git invocations, but the FakeGitCommandRunner in tests pattern-matches on a substring so the broken commands still return the same fake output. Real-world breakage would be caught by the end-to-end test. */
                 $diffOutput = $this->gitCommandRunner->run([
-                    'diff', '--unified=0', '--no-color', '--no-ext-diff', $ref, '--', $fileName,
+                    'diff', '--unified=0', '--inter-hunk-context=0', '--text', '--no-textconv', '--no-color', '--no-ext-diff', $ref, '--', $fileName,
                 ]);
                 $lineDiffs = [...$lineDiffs, ...$this->parseUnifiedDiff($diffOutput, $fileName)];
             } else {
@@ -51,6 +55,19 @@ final readonly class DiffFinder
         }
 
         return new Differences($fileDiffs, $lineDiffs);
+    }
+
+    /**
+     * Turns the commit from the TCR into a SHA. The TCR may come from elsewhere, so its commit must not reach
+     * `git diff` as is: git would treat a value such as "--output=file" as an option.
+     */
+    private function resolveCommit(string $commit): string
+    {
+        try {
+            return $this->gitCommandRunner->run(['rev-parse', '--verify', '--quiet', $commit.'^{commit}'])[0];
+        } catch (\InvalidArgumentException $e) {
+            throw new CommitNotFoundException(sprintf('Commit %s not found', $commit), previous: $e);
+        }
     }
 
     /**
@@ -105,7 +122,9 @@ final readonly class DiffFinder
     }
 
     /**
-     * Parses unified diff output to extract changed line numbers in the old file.
+     * Extracts changed line numbers in the old file from the hunk headers of a diff with no context lines.
+     *
+     * The content of a hunk is never needed. Its lines start with "-", "+" or "\\", so none can look like a header.
      *
      * @param list<string> $diffLines
      *
@@ -114,55 +133,27 @@ final readonly class DiffFinder
     private function parseUnifiedDiff(array $diffLines, string $fileName): array
     {
         $lineDiffs = [];
-        $oldLineNumber = null;
-        /** @infection-ignore-all Equivalent mutant: $insertionRecorded is always reset to false on the first @@ hunk header before any + line is processed */
-        $insertionRecorded = false;
 
         foreach ($diffLines as $line) {
-            if (str_starts_with($line, '@@')) {
-                $oldLineNumber = $this->parseHunkHeaderOldStart($line);
-                $insertionRecorded = false;
-
+            // Git omits a count of 1: "@@ -5 +5,2 @@" replaces line 5 with two lines.
+            if (1 !== preg_match('/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/', $line, $matches, \PREG_UNMATCHED_AS_NULL)) {
                 continue;
             }
 
-            if (null === $oldLineNumber) {
-                continue;
+            $oldLine = (int) $matches[1];
+            $endOfRemovedLines = $oldLine + (int) ($matches[2] ?? 1);
+
+            for (; $oldLine < $endOfRemovedLines; ++$oldLine) {
+                $lineDiffs[] = new LineDiff($fileName, $oldLine);
             }
 
-            /** @infection-ignore-all Equivalent mutant: in real git diff output (and our tests), file headers like '--- a/file.php' always appear BEFORE any @@ hunk, so $oldLineNumber is null and they're caught by the null check above. The defensive '!str_starts_with $line, ---' guard is never reached. */
-            if (str_starts_with($line, '-') && !str_starts_with($line, '---')) {
-                $lineDiffs[] = new LineDiff($fileName, $oldLineNumber);
-                ++$oldLineNumber;
-                $insertionRecorded = false;
-
-                continue;
-            }
-
-            /** @infection-ignore-all Equivalent mutant: same reasoning as for '---' above — '+++' file headers appear before any hunk */
-            if (str_starts_with($line, '+') && !str_starts_with($line, '+++')) {
-                if (!$insertionRecorded) {
-                    // Record insertion at the current old line position.
-                    // For pure insertion hunks (@@ -N,0 +M,count @@), oldLineNumber is N
-                    // (the line after which insertion occurs). Use max(1, ...) for insertions before line 1.
-                    $lineDiffs[] = new LineDiff($fileName, max(1, $oldLineNumber));
-                    /** @infection-ignore-all Equivalent mutant: setting to false here just causes redundant recording on consecutive + lines, which our tests still observe via dedup at the LineDiff level */
-                    $insertionRecorded = true;
-                }
-
-                continue;
+            if ('0' !== ($matches[3] ?? '1')) {
+                // For a pure insertion ("@@ -N,0 +M,count @@") this is N, the line the insertion comes after.
+                // N is 0 when the insertion is before line 1.
+                $lineDiffs[] = new LineDiff($fileName, max(1, $oldLine));
             }
         }
 
         return $lineDiffs;
-    }
-
-    private function parseHunkHeaderOldStart(string $line): ?int
-    {
-        if (1 !== preg_match('/@@ -(\d+)/', $line, $matches)) {
-            return null;
-        }
-
-        return (int) $matches[1];
     }
 }

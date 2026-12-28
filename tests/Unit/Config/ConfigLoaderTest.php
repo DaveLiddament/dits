@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DaveLiddament\TestSelector\Tests\Unit\Config;
 
 use DaveLiddament\TestSelector\Config\ConfigLoader;
+use DaveLiddament\TestSelector\Tests\TempDirectory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\Ticket;
 use PHPUnit\Framework\TestCase;
@@ -13,10 +14,18 @@ use PHPUnit\Framework\TestCase;
 final class ConfigLoaderTest extends TestCase
 {
     private ConfigLoader $loader;
+    private string $tempDir;
 
     protected function setUp(): void
     {
         $this->loader = new ConfigLoader();
+        $this->tempDir = sys_get_temp_dir().'/dits-config-test-'.bin2hex(random_bytes(4));
+        mkdir($this->tempDir);
+    }
+
+    protected function tearDown(): void
+    {
+        TempDirectory::remove($this->tempDir);
     }
 
     #[Test]
@@ -72,21 +81,41 @@ final class ConfigLoaderTest extends TestCase
     #[Test]
     public function loadsDefaultDitsPhpWhenPresent(): void
     {
-        // Point the project root at the Fixtures directory which has valid-config.php
-        // We need a .dits.php there — create a symlink or just use a temp dir
-        $tempDir = sys_get_temp_dir().'/dits-config-test-'.bin2hex(random_bytes(4));
-        mkdir($tempDir);
-        copy(__DIR__.'/Fixtures/valid-config.php', $tempDir.'/.dits.php');
+        $this->createDirectory('project');
+        copy(__DIR__.'/Fixtures/valid-config.php', $this->tempDir.'/project/.dits.php');
 
-        try {
-            $loader = new ConfigLoader($tempDir);
-            $config = $loader->load(null);
+        $config = (new ConfigLoader($this->tempDir.'/project'))->load(null);
 
-            self::assertSame('lib/', $config->getSourceDir());
-            self::assertTrue($config->isIncludeUnstaged());
-        } finally {
-            unlink($tempDir.'/.dits.php');
-            rmdir($tempDir);
-        }
+        self::assertSame('lib/', $config->getSourceDir());
+        self::assertTrue($config->isIncludeUnstaged());
+    }
+
+    #[Test]
+    public function findsDitsPhpFromSubdirectory(): void
+    {
+        $this->createDirectory('project/.git');
+        $this->createDirectory('project/src/Service');
+        copy(__DIR__.'/Fixtures/valid-config.php', $this->tempDir.'/project/.dits.php');
+
+        $config = (new ConfigLoader($this->tempDir.'/project/src/Service'))->load(null);
+
+        self::assertSame('lib/', $config->getSourceDir());
+    }
+
+    #[Test]
+    public function doesNotUseDitsPhpFromOutsideTheRepository(): void
+    {
+        $this->createDirectory('project/.git');
+        $this->createDirectory('project/src');
+        copy(__DIR__.'/Fixtures/valid-config.php', $this->tempDir.'/.dits.php');
+
+        $config = (new ConfigLoader($this->tempDir.'/project/src'))->load(null);
+
+        self::assertFalse($config->isIncludeUnstaged());
+    }
+
+    private function createDirectory(string $path): void
+    {
+        mkdir($this->tempDir.'/'.$path, 0o777, true);
     }
 }

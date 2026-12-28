@@ -10,20 +10,21 @@ final class ConfigLoader
 {
     private const string DEFAULT_CONFIG_FILE = '.dits.php';
 
-    private string $projectRoot;
+    private string $startDirectory;
 
     public function __construct(
-        ?string $projectRoot = null,
+        ?string $startDirectory = null,
     ) {
         /** @infection-ignore-all Equivalent mutant: getcwd() returns string in normal operation; cast handles edge case where it returns false */
-        $this->projectRoot = $projectRoot ?? (string) getcwd();
+        $this->startDirectory = $startDirectory ?? (string) getcwd();
     }
 
     /**
-     * Loads config from the given path, or the default .dits.php in the project root.
+     * Loads config from the given path, or the project's .dits.php.
      *
      * - If $configPath is provided and the file doesn't exist, throws an error.
-     * - If $configPath is null, looks for .dits.php in the project root. If missing, returns default config.
+     * - If $configPath is null, looks for .dits.php in the current directory, then in each parent up to the git root.
+     *   If missing, returns default config.
      */
     public function load(?string $configPath = null): DitsConfig
     {
@@ -33,13 +34,19 @@ final class ConfigLoader
             return $this->loadFile($configPath);
         }
 
-        $defaultPath = $this->projectRoot.'/'.self::DEFAULT_CONFIG_FILE;
+        $directory = $this->startDirectory;
 
-        if (!file_exists($defaultPath)) {
-            return DitsConfig::create();
+        while (!file_exists($directory.'/'.self::DEFAULT_CONFIG_FILE)) {
+            $parent = \dirname($directory);
+
+            if ($parent === $directory || file_exists($directory.'/.git')) {
+                return DitsConfig::create();
+            }
+
+            $directory = $parent;
         }
 
-        return $this->loadFile($defaultPath);
+        return $this->loadFile($directory.'/'.self::DEFAULT_CONFIG_FILE);
     }
 
     private function loadFile(string $path): DitsConfig

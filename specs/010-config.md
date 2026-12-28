@@ -2,7 +2,7 @@
 
 ## Config file
 
-By default, `.dits.php` in the project root. Can be overridden with `--config=path`.
+By default, `.dits.php` in the current directory or the nearest parent that has one, up to the git root. Can be overridden with `--config=path`.
 
 - If `--config` is provided and the file doesn't exist → error.
 - If no `--config` and `.dits.php` doesn't exist → default config (all defaults).
