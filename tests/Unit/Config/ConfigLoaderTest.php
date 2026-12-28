@@ -35,7 +35,7 @@ final class ConfigLoaderTest extends TestCase
     {
         $config = $this->loader->load(__DIR__.'/Fixtures/minimal-config.php');
 
-        self::assertSame('src/', $config->getSourceDir());
+        self::assertNull($config->getSourceDir());
         self::assertNull($config->getCommit());
         self::assertFalse($config->isIncludeUnstaged());
         self::assertSame('list', $config->getFormat());
@@ -65,7 +65,7 @@ final class ConfigLoaderTest extends TestCase
         $loader = new ConfigLoader('/tmp/no-such-dir');
         $config = $loader->load(null);
 
-        self::assertSame('src/', $config->getSourceDir());
+        self::assertNull($config->getSourceDir());
         self::assertNull($config->getCommit());
     }
 

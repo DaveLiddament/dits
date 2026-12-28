@@ -7,10 +7,12 @@ PHPUnit can produce per-test line-level coverage data. We need a parser that rea
 ## Format
 
 We use `--coverage-xml` which produces a directory containing:
-- `index.xml` — lists all tests and per-file XML references
+- `index.xml` — lists all tests, and per-file XML references nested in one `<directory>` element per source directory
 - Per-file XMLs — contain `<coverage><line nr="X"><covered by="TestName"/></line></coverage>`
 
-File paths in `LineCoverage` are relative to the project root (git root). The parser takes a `sourcePrefix` parameter (e.g. `src/`) and prepends it to the path constructed from the `path` and `name` attributes on the `<file>` element (e.g. `src/` + `Service/` + `Logger.php` = `src/Service/Logger.php`).
+File paths in `LineCoverage` are relative to the project root (git root). The parser takes a `sourceDir` parameter (e.g. `src/`, with or without the trailing slash) and prepends it to the path constructed from the `path` and `name` attributes on the `<file>` element (e.g. `src/` + `/Service` + `Logger.php` = `src/Service/Logger.php`).
+
+PHPUnit makes paths relative to the deepest directory shared by all covered files, and records that directory in `<project source="...">`. It isn't always the configured source directory: it is `src/Domain` when `src/` holds nothing else, and the project root when several source directories are configured. `detectSourceDir` works out `sourceDir` from it, and fails if it is outside the project root.
 
 If a per-file XML referenced in `index.xml` is missing, it is silently skipped (the parser continues processing subsequent file XMLs).
 

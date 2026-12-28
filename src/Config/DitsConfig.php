@@ -6,7 +6,7 @@ namespace DaveLiddament\TestSelector\Config;
 
 final class DitsConfig
 {
-    private string $sourceDir = 'src/';
+    private ?string $sourceDir = null;
     private ?string $commit = null;
     private bool $includeUnstaged = false;
     private string $format = 'list';
@@ -49,7 +49,7 @@ final class DitsConfig
         return $this;
     }
 
-    public function getSourceDir(): string
+    public function getSourceDir(): ?string
     {
         return $this->sourceDir;
     }

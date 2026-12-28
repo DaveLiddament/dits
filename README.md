@@ -58,13 +58,13 @@ bin/generate-tcr <coverage-xml-dir> [options]
 - `coverage-xml-dir` — path to the PHPUnit `--coverage-xml` output directory
 
 **Options:**
-- `--source-dir`, `-s` (default: `src/`) — source directory relative to project root
+- `--source-dir`, `-s` — project directory the coverage paths are relative to. Detected from the coverage XML by default; only needed when coverage was collected in a different checkout, such as another container
 - `--commit`, `-c` — commit SHA to record; defaults to `git rev-parse HEAD`
 - `--config` — path to config file
 
 **Example:**
 ```bash
-bin/generate-tcr build/coverage-xml --source-dir=src/ > tcr.json
+bin/generate-tcr build/coverage-xml > tcr.json
 ```
 
 ### merge-tcr
@@ -122,7 +122,6 @@ Create a `.dits.php` file in your project root:
 use DaveLiddament\TestSelector\Config\DitsConfig;
 
 return DitsConfig::create()
-    ->sourceDir('src/')
     ->includeUnstaged()
     ->format('phpunit-filter');
 ```
@@ -131,7 +130,7 @@ return DitsConfig::create()
 
 | Method | Default | Used by |
 |---|---|---|
-| `sourceDir(string)` | `src/` | generate-tcr |
+| `sourceDir(string)` | detected from the coverage XML | generate-tcr |
 | `commit(string)` | `git rev-parse HEAD` | generate-tcr |
 | `includeUnstaged()` | `false` | dits |
 | `format(string)` | `list` | dits |

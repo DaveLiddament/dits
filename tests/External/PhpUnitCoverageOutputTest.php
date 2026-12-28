@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DaveLiddament\TestSelector\Tests\External;
 
+use DaveLiddament\TestSelector\Coverage\CommitIdentifier;
+use DaveLiddament\TestSelector\CoverageParser\PhpUnitCoverageXmlParser;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\Ticket;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +38,7 @@ final class PhpUnitCoverageOutputTest extends TestCase
 
         // index.xml lists all tests
         $tests = $this->xpath($indexXml, '//p:project/p:tests/p:test');
-        self::assertCount(2, $tests);
+        self::assertCount(3, $tests);
 
         $testNames = array_map(
             static fn (\SimpleXMLElement $test): string => (string) $test['name'],
@@ -46,18 +48,19 @@ final class PhpUnitCoverageOutputTest extends TestCase
         self::assertSame([
             'Fixtures\Tests\CalculatorTest::add',
             'Fixtures\Tests\GreeterTest::greet',
+            'Fixtures\Tests\Service\LoggerTest::log',
         ], $testNames);
 
-        // index.xml lists per-file references
-        $files = $this->xpath($indexXml, '//p:project/p:directory/p:file');
-        self::assertCount(2, $files);
+        // index.xml lists per-file references, nested in one <directory> per source directory
+        $files = $this->xpath($indexXml, '//p:project//p:file');
+        self::assertCount(3, $files);
 
         $fileNames = array_map(
             static fn (\SimpleXMLElement $file): string => (string) $file['name'],
             $files,
         );
         sort($fileNames);
-        self::assertSame(['Calculator.php', 'Greeter.php'], $fileNames);
+        self::assertSame(['Calculator.php', 'Greeter.php', 'Logger.php'], $fileNames);
     }
 
     #[Test]
@@ -106,6 +109,32 @@ final class PhpUnitCoverageOutputTest extends TestCase
         self::assertCount(1, $fileElements);
         self::assertSame('Calculator.php', (string) $fileElements[0]['name']);
         self::assertSame('/', (string) $fileElements[0]['path']);
+    }
+
+    #[Test]
+    public function parserReadsRealOutput(): void
+    {
+        $coverageDir = $this->tempDir.'/coverage-xml';
+
+        $this->runPhpUnitWithCoverage($coverageDir);
+
+        $parser = new PhpUnitCoverageXmlParser();
+        $sourceDir = $parser->detectSourceDir($coverageDir, __DIR__.'/Fixtures');
+        $report = $parser->parse($coverageDir, new CommitIdentifier('abc123'), $sourceDir);
+
+        $coverage = [];
+        foreach ($report->testCoverages as $testCoverage) {
+            foreach ($testCoverage->lineCoverages as $lineCoverage) {
+                $coverage[$testCoverage->testName->testName][] = $lineCoverage->fileName.':'.$lineCoverage->lineNumber;
+            }
+        }
+        ksort($coverage);
+
+        self::assertSame([
+            'Fixtures\Tests\CalculatorTest::add' => ['src/Calculator.php:11'],
+            'Fixtures\Tests\GreeterTest::greet' => ['src/Greeter.php:11'],
+            'Fixtures\Tests\Service\LoggerTest::log' => ['src/Service/Logger.php:11'],
+        ], $coverage);
     }
 
     private function runPhpUnitWithCoverage(string $outputDir): void

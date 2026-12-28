@@ -7,6 +7,7 @@ namespace DaveLiddament\TestSelector\Tests\Unit\CoverageParser;
 use DaveLiddament\TestSelector\Coverage\CommitIdentifier;
 use DaveLiddament\TestSelector\CoverageParser\PhpUnitCoverageXmlParser;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Ticket;
 use PHPUnit\Framework\TestCase;
 
@@ -84,6 +85,38 @@ final class PhpUnitCoverageXmlParserTest extends TestCase
         $calculatorCoverage = $this->findTestCoverage($report->testCoverages, 'App\Tests\CalculatorTest::add');
 
         self::assertSame('Calculator.php', $calculatorCoverage->lineCoverages[0]->fileName);
+    }
+
+    #[Test]
+    public function sourceDirWithoutTrailingSlashIsTreatedAsADirectory(): void
+    {
+        $report = $this->parser->parse(self::FIXTURES_DIR, new CommitIdentifier('abc123'), 'src');
+
+        $loggerCoverage = $this->findTestCoverage($report->testCoverages, 'App\Tests\LoggerTest::log');
+
+        self::assertSame('src/Service/Logger.php', $loggerCoverage->lineCoverages[0]->fileName);
+    }
+
+    #[Test]
+    #[TestWith(['/app', 'src/'])]
+    #[TestWith(['/app/', 'src/'])]
+    #[TestWith(['/', 'app/src/'])]
+    #[TestWith(['/app/src', ''])]
+    public function detectsSourceDirFromCoverageXml(string $projectRoot, string $expectedSourceDir): void
+    {
+        self::assertSame($expectedSourceDir, $this->parser->detectSourceDir(self::FIXTURES_DIR, $projectRoot));
+    }
+
+    #[Test]
+    #[TestWith(['/somewhere/else'])]
+    #[TestWith(['/ap'])]
+    public function throwsWhenCoverageWasCollectedOutsideProjectRoot(string $projectRoot): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Coverage was collected in /app/src/, which is outside the project root '.$projectRoot.'/');
+        $this->expectExceptionMessage('--source-dir');
+
+        $this->parser->detectSourceDir(self::FIXTURES_DIR, $projectRoot);
     }
 
     #[Test]

@@ -5,7 +5,7 @@ Generates a JSON Test Coverage Report (TCR) from PHPUnit's `--coverage-xml` outp
 ## Usage
 
 ```
-bin/generate-tcr <coverage-xml-dir> [--source-dir=src/] [--commit=<sha>]
+bin/generate-tcr <coverage-xml-dir> [--source-dir=<dir>] [--commit=<sha>]
 ```
 
 ## Arguments
@@ -14,7 +14,7 @@ bin/generate-tcr <coverage-xml-dir> [--source-dir=src/] [--commit=<sha>]
 
 ## Options
 
-- `--source-dir` / `-s` (default: `src/`) — source directory relative to the project root
+- `--source-dir` / `-s` (optional) — project directory the coverage paths are relative to; if omitted, detected from the coverage XML. If the coverage was collected outside the current git repository, the command fails and asks for this option
 - `--commit` / `-c` (optional) — commit SHA to record in the TCR; if omitted, runs `git rev-parse HEAD`
 - `--output` / `-o` (optional) — write TCR to file instead of stdout
 

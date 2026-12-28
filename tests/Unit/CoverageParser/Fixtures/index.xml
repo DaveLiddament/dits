@@ -1,32 +1,57 @@
 <?xml version="1.0"?>
 <phpunit xmlns="https://schema.phpunit.de/coverage/1.0">
-  <build time="Sat Apr 4 19:09:28 UTC 2026" phpunit="13.1.0" coverage="14.0.0">
-    <runtime name="PHP" version="8.5.4" url="https://www.php.net/"/>
-    <driver name="Xdebug" version="3.5.1"/>
+  <build time="Mon Dec 28 0:09:06 UTC 2026" phpunit="12.5.16" coverage="12.5.3">
+    <runtime name="PHP" version="8.4.29" url="https://www.php.net/"/>
+    <driver name="xdebug" version="3.4.5"/>
   </build>
   <project source="/app/src">
     <tests>
-      <test name="App\Tests\CalculatorTest::add" size="unknown" status="success" time="0.000849"/>
-      <test name="App\Tests\GreeterTest::greet" size="unknown" status="success" time="0.000807"/>
-      <test name="App\Tests\LoggerTest::log" size="unknown" status="success" time="0.000500"/>
+      <test name="App\Tests\CalculatorTest::add" size="unknown" status="success" time="0.002313"/>
+      <test name="App\Tests\GreeterTest::greet" size="unknown" status="success" time="0.001053"/>
+      <test name="App\Tests\LoggerTest::log" size="unknown" status="success" time="0.001039"/>
     </tests>
     <directory name="/">
       <totals>
-        <lines total="43" comments="0" code="43" executable="5" executed="2" percent="40.00"/>
+        <lines total="54" comments="0" code="54" executable="6" executed="3" percent="50.00"/>
+        <methods count="6" tested="3" percent="50.00"/>
+        <functions count="0" tested="0" percent="0"/>
+        <classes count="3" tested="1" percent="33.33"/>
+        <traits count="0" tested="0" percent="0"/>
       </totals>
-      <file name="Calculator.php" href="Calculator.php.xml">
+      <directory name="Service">
+        <totals>
+          <lines total="11" comments="0" code="11" executable="1" executed="1" percent="100.00"/>
+          <methods count="1" tested="1" percent="100.00"/>
+          <functions count="0" tested="0" percent="0"/>
+          <classes count="1" tested="1" percent="100.00"/>
+          <traits count="0" tested="0" percent="0"/>
+        </totals>
+        <file name="Logger.php" href="Service/Logger.php.xml" hash="7ea721587218f9077df0fba200b46848de1fda0a">
+          <totals>
+            <lines total="11" comments="0" code="11" executable="1" executed="1" percent="100.00"/>
+            <methods count="1" tested="1" percent="100.00"/>
+            <functions count="0" tested="0" percent="0"/>
+            <classes count="1" tested="1" percent="100.00"/>
+            <traits count="0" tested="0" percent="0"/>
+          </totals>
+        </file>
+      </directory>
+      <file name="Calculator.php" href="Calculator.php.xml" hash="ad226cf501f76742924a71836baad3882f6420ff">
         <totals>
           <lines total="24" comments="0" code="24" executable="3" executed="1" percent="33.33"/>
+          <methods count="3" tested="1" percent="33.33"/>
+          <functions count="0" tested="0" percent="0"/>
+          <classes count="1" tested="0" percent="0.00"/>
+          <traits count="0" tested="0" percent="0"/>
         </totals>
       </file>
-      <file name="Greeter.php" href="Greeter.php.xml">
+      <file name="Greeter.php" href="Greeter.php.xml" hash="787c8cae24f35715c32a1ede0d1802ec1380d1d7">
         <totals>
           <lines total="19" comments="0" code="19" executable="2" executed="1" percent="50.00"/>
-        </totals>
-      </file>
-      <file name="Logger.php" href="Service.Logger.php.xml">
-        <totals>
-          <lines total="10" comments="0" code="10" executable="1" executed="1" percent="100.00"/>
+          <methods count="2" tested="1" percent="50.00"/>
+          <functions count="0" tested="0" percent="0"/>
+          <classes count="1" tested="0" percent="0.00"/>
+          <traits count="0" tested="0" percent="0"/>
         </totals>
       </file>
     </directory>
