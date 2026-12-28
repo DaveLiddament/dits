@@ -1,12 +1,10 @@
 {
-    "version": 1,
+    "version": 2,
     "commitIdentifier": "abc123",
     "testCoverages": [
         {
             "testName": "App\\Tests\\FooTest::testBar",
-            "lineCoverages": [
-                {"fileName": "src/Foo.php", "lineNumber": 10}
-            ]
+            "files": {"src/Foo.php": [10]}
         }
     ]
 }
