@@ -22,5 +22,8 @@ Cases that depend on how git itself behaves are also covered with a real reposit
 The README's commands are run in a shell, with real coverage and a real PHPUnit, to check which tests PHPUnit then runs:
 
 - a change runs only the tests affected by it, with all their data sets, whatever the data sets are called
+- a new or changed test class runs all its tests, including new ones
+- a changed constant runs the tests of its class
+- a changed `phpunit.xml` runs everything
 - no change runs nothing
 - if `dits` fails, everything runs, and the error is on stderr

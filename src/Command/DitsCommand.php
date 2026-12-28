@@ -125,6 +125,7 @@ final class DitsCommand extends Command
             $gitRunner = $this->gitCommandRunner ?? new ProcessGitCommandRunner((string) getcwd());
             $diffFinder = new DiffFinder($gitRunner);
             $differences = $diffFinder->find($commitRef, $includeUnstaged);
+            $ignoresUncommittedChanges = !$includeUnstaged && $diffFinder->hasUncommittedChanges();
         } catch (CommitNotFoundException) {
             $errorOutput->writeln(sprintf(
                 '<error>Commit %s not found in local repo. Run all tests or fetch the commit.</error>',
@@ -138,17 +139,40 @@ final class DitsCommand extends Command
             return self::EXIT_GIT_ERROR;
         }
 
-        $selectedTests = $this->testSelector->selectTests($report, $differences);
+        if ($ignoresUncommittedChanges) {
+            $errorOutput->writeln('<comment>Uncommitted changes are ignored. Use --include-unstaged (-u) to include them.</comment>');
+        }
 
-        $text = match ($format) {
-            'phpunit-filter' => $this->phpUnitFilter->create($selectedTests),
-            'json' => $this->formatJson($selectedTests),
-            default => $this->formatList($selectedTests),
-        };
+        $selection = $this->testSelector->selectTests($report, $differences, $config->getIgnoredPaths());
 
-        if (null === $text) {
-            $errorOutput->writeln('<comment>Running the whole suite: the selected tests cannot be expressed as a PHPUnit filter.</comment>');
-        } elseif ('' !== $text) {
+        if (null !== $selection->undeterminedFile) {
+            $errorOutput->writeln(sprintf(
+                '<comment>Selecting every test: cannot tell which tests %s affects. If it affects none, add it to ignore() in .dits.php.</comment>',
+                OutputFormatter::escape($selection->undeterminedFile),
+            ));
+        }
+
+        if ('phpunit-filter' === $format) {
+            $text = null === $selection->undeterminedFile
+                ? $this->phpUnitFilter->create($selection->tests, $selection->testClasses)
+                : '';
+
+            if (null === $text) {
+                $errorOutput->writeln('<comment>Selecting every test: the selected tests cannot be expressed as a PHPUnit filter.</comment>');
+            }
+        } else {
+            $text = 'json' === $format ? $this->formatJson($selection->tests) : $this->formatList($selection->tests);
+
+            if ([] !== $selection->testClasses) {
+                $errorOutput->writeln(sprintf(
+                    '<comment>Only tests in the TCR are listed. New tests in %s are missing. Use --format=phpunit-filter to include them.</comment>',
+                    OutputFormatter::escape(implode(', ', $selection->testClasses)),
+                ));
+            }
+        }
+
+        // Without a filter, PHPUnit runs the whole suite
+        if (null !== $text && '' !== $text) {
             // Raw, because a data set name may contain something that looks like a Symfony style tag
             $output->writeln($text, OutputInterface::OUTPUT_RAW);
         }

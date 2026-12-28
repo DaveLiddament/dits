@@ -19,6 +19,7 @@ final class LineDiffTest extends TestCase
 
         self::assertSame('src/Foo.php', $lineDiff->fileName);
         self::assertSame(42, $lineDiff->lineNumber);
+        self::assertFalse($lineDiff->isInsertion);
     }
 
     #[Test]

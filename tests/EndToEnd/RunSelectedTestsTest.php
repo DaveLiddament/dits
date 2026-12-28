@@ -42,6 +42,8 @@ final class RunSelectedTestsTest extends TestCase
             <?php
             class Greeter
             {
+                const INFORMAL = 'hi';
+
                 public function greet(): string
                 {
                     return 'hello';
@@ -127,6 +129,41 @@ final class RunSelectedTestsTest extends TestCase
     public function runsNothingWhenNothingChanged(): void
     {
         self::assertSame([], $this->runSelectedTests());
+    }
+
+    #[Test]
+    public function runsAllTestsInNewAndChangedTestClasses(): void
+    {
+        $this->replace('tests/GreeterTest.php', "'hello', ", "'hello', '' . ");
+        $this->write('tests/NewTest.php', <<<'PHP'
+            <?php
+            namespace Some\Name\Space;
+            class NewTest extends \PHPUnit\Framework\TestCase
+            {
+                public function testNew(): void
+                {
+                    self::assertTrue(true);
+                }
+            }
+            PHP);
+
+        self::assertSame(['testGreet', 'testNew'], $this->runSelectedTests());
+    }
+
+    #[Test]
+    public function runsTestsOfAClassWhenItsConstantChanges(): void
+    {
+        $this->replace('src/Greeter.php', "'hi'", "'hi there'");
+
+        self::assertSame(['testGreet'], $this->runSelectedTests());
+    }
+
+    #[Test]
+    public function runsEverythingWhenPhpUnitConfigChanges(): void
+    {
+        $this->replace('phpunit.xml', '<testsuites>', '<php/><testsuites>');
+
+        self::assertCount(7, $this->runSelectedTests());
     }
 
     #[Test]

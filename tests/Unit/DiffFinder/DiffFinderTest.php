@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DaveLiddament\TestSelector\Tests\Unit\DiffFinder;
 
+use DaveLiddament\TestSelector\Diff\LineDiff;
 use DaveLiddament\TestSelector\DiffFinder\CommitNotFoundException;
 use DaveLiddament\TestSelector\DiffFinder\DiffFinder;
 use DaveLiddament\TestSelector\DiffFinder\GitCommandRunner;
@@ -52,16 +53,50 @@ final class DiffFinderTest extends TestCase
         self::assertCount(0, $differences->lineDiffs);
     }
 
+    /**
+     * @param list<array{string, bool}> $expected
+     */
     #[Test]
-    public function renamedFileProducesFileDiffWithOldName(): void
+    #[TestWith(["A\tsrc/New.php", [['src/New.php', true]]], 'added')]
+    #[TestWith(["D\tsrc/Old.php", [['src/Old.php', false]]], 'deleted')]
+    #[TestWith(["R100\tsrc/Old.php\tsrc/New.php", [['src/Old.php', false], ['src/New.php', true]]], 'renamed')]
+    #[TestWith(["T\tsrc/Link.php", [['src/Link.php', false], ['src/Link.php', true]]], 'replaced by a symlink')]
+    public function fileDiffsSayWhichFilesAreNew(string $nameStatus, array $expected): void
     {
-        $this->gitRunner->addResponse('--name-status', ["R100\tsrc/Old.php\tsrc/New.php"]);
+        $this->gitRunner->addResponse('--name-status', [$nameStatus]);
 
         $differences = $this->diffFinder->find('main', true);
 
-        self::assertCount(1, $differences->fileDiffs);
-        self::assertSame('src/Old.php', $differences->fileDiffs[0]->fileName);
+        self::assertSame($expected, array_map(static fn ($fd): array => [$fd->fileName, $fd->isNew], $differences->fileDiffs));
         self::assertCount(0, $differences->lineDiffs);
+    }
+
+    #[Test]
+    #[TestWith(['@@ -10,0 +11,2 @@', 10, true])]
+    #[TestWith(['@@ -10 +10,2 @@', 10, false])]
+    #[TestWith(['@@ -10 +9,0 @@', 10, false])]
+    public function lineDiffsSayWhetherLinesWereInserted(string $hunkHeader, int $lineNumber, bool $isInsertion): void
+    {
+        $this->gitRunner->addResponse('--name-status', ["M\tsrc/Foo.php"]);
+        $this->gitRunner->addResponse('-- src/Foo.php', [$hunkHeader]);
+
+        $differences = $this->diffFinder->find('main', true);
+
+        self::assertEquals([new LineDiff('src/Foo.php', $lineNumber, $isInsertion)], $differences->lineDiffs);
+    }
+
+    /**
+     * @param list<string> $statusOutput
+     */
+    #[Test]
+    #[TestWith([[' M src/Foo.php'], true])]
+    #[TestWith([[], false])]
+    public function reportsUncommittedChanges(array $statusOutput, bool $expected): void
+    {
+        $runner = new StrictFakeGitCommandRunner();
+        $runner->addResponse(['status', '--porcelain', '--untracked-files=no'], $statusOutput);
+
+        self::assertSame($expected, (new DiffFinder($runner))->hasUncommittedChanges());
     }
 
     #[Test]
@@ -79,10 +114,8 @@ final class DiffFinderTest extends TestCase
         $differences = $this->diffFinder->find('main', true);
 
         self::assertCount(0, $differences->fileDiffs);
-        // Line 11 removed (the old `return 1;`) + insertion recorded at line 12 (the new `return 2;`)
-        self::assertCount(2, $differences->lineDiffs);
-        self::assertSame(11, $differences->lineDiffs[0]->lineNumber);
-        self::assertSame(12, $differences->lineDiffs[1]->lineNumber);
+        // `return 1;` on line 11 replaced by `return 2;`
+        self::assertEquals([new LineDiff('src/Foo.php', 11)], $differences->lineDiffs);
     }
 
     #[Test]
@@ -107,8 +140,7 @@ final class DiffFinderTest extends TestCase
         );
         sort($lineNumbers);
 
-        // Line 11: removal + insertion, Line 21: removal + insertion
-        self::assertSame([11, 12, 21, 22], $lineNumbers);
+        self::assertSame([11, 21], $lineNumbers);
     }
 
     #[Test]
@@ -134,9 +166,8 @@ final class DiffFinderTest extends TestCase
         sort($fileNames);
         self::assertSame(['src/NewClass.php', 'src/OldClass.php'], $fileNames);
 
-        self::assertCount(2, $differences->lineDiffs);
+        self::assertCount(1, $differences->lineDiffs);
         self::assertSame('src/Foo.php', $differences->lineDiffs[0]->fileName);
-        self::assertSame('src/Foo.php', $differences->lineDiffs[1]->fileName);
     }
 
     #[Test]
@@ -195,6 +226,7 @@ final class DiffFinderTest extends TestCase
         $fileNames = array_map(static fn ($fd): string => $fd->fileName, $differences->fileDiffs);
         sort($fileNames);
         self::assertSame(['src/AnotherNew.php', 'src/NewFile.php'], $fileNames);
+        self::assertTrue($differences->fileDiffs[0]->isNew);
     }
 
     #[Test]
@@ -241,9 +273,9 @@ final class DiffFinderTest extends TestCase
      */
     #[Test]
     #[TestWith([['@@ -8 +7,0 @@ S;', '---$i;'], [8]], 'removed line starting with two dashes')]
-    #[TestWith([['@@ -8 +8 @@', '-$i;', '+++$i;'], [8, 9]], 'added line starting with two pluses')]
+    #[TestWith([['@@ -8 +8 @@', '-$i;', '+++$i;'], [8]], 'added line starting with two pluses')]
     #[TestWith([['@@ -8,2 +7,0 @@', '-a', '-@@ -99 +99 @@'], [8, 9]], 'removed line that looks like a hunk header')]
-    #[TestWith([['@@ -8 +8 @@', '-a', '\ No newline at end of file', '+a'], [8, 9]], 'no newline at end of file')]
+    #[TestWith([['@@ -8 +8 @@', '-a', '\ No newline at end of file', '+a'], [8]], 'no newline at end of file')]
     public function lineNumbersDoNotDependOnLineContent(array $hunk, array $expectedLineNumbers): void
     {
         $this->gitRunner->addResponse('--name-status', ["M\tsrc/Foo.php"]);

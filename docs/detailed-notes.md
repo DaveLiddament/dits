@@ -47,8 +47,8 @@ If a file is renamed (detected via `git diff --find-renames`), the coverage data
 ## Edge Cases
 
 - **No coverage data available** — fall back to running all tests.
-- **New files with no coverage** — no tests will be selected for them (they have no coverage history). The developer should run the full suite or write new tests.
-- **Configuration/non-PHP changes** — changes to `phpunit.xml`, `composer.json`, etc. are outside line-level coverage. A conservative approach is to run all tests when these files change.
+- **New files with no coverage** — a new test class is always selected. Other new PHP files select nothing, because existing code can only use them if it changed too.
+- **Configuration/non-PHP changes** — changes to `phpunit.xml`, `composer.json`, etc. are outside line-level coverage. All tests run when these files change.
 - **Test file changes** — if a test file itself is modified, that test should always be selected regardless of coverage data.
 
 ## Integration Points

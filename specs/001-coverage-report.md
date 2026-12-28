@@ -6,7 +6,7 @@ A test coverage report `TestCoverageReport` has:
 - One of more `TestCoverage`
 
 Each `TesgeCoverage` has:
-- A name `TestName` this completely identifies the test
+- A name `TestName` this completely identifies the test. It also gives the test's class without namespace
 - One or more  `LineCoverage` entries 
 
 A `LineCoverage` entry has:

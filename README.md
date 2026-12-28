@@ -99,6 +99,8 @@ bin/dits [options] < tcr.json
 
 **Output formats:**
 
+`list` and `json` contain only tests that were in the TCR. `phpunit-filter` also runs new tests.
+
 `list` (default) — one test name per line:
 ```
 App\Tests\FooTest::testBar
@@ -139,6 +141,9 @@ return DitsConfig::create()
 | `output(string)` | stdout | generate-tcr |
 | `includeUnstaged()` | `false` | dits |
 | `format(string)` | `list` | dits |
+| `ignore(string ...)` | `*.md`, `docs/`, `.github/`, `tcr.json` and similar | dits |
+
+`ignore('assets/', '*.txt')` adds files that don't affect tests. A path ending in `/` is a directory. In other paths, `*` doesn't match `/`.
 
 CLI options always take precedence over config file values.
 
@@ -172,11 +177,20 @@ If no tests are selected, `phpunit-filter` prints a filter that matches nothing,
 
 1. **Coverage data** maps each test to the specific source lines it executes.
 2. **Git diff** identifies which files and lines changed since the coverage commit.
-3. **Fuzz matching** checks changed lines ±1 to catch insertions and changes to non-executable lines (like `} else {`).
-4. **File-level changes** (new, deleted, renamed files) select all tests covering that file.
-5. **Untracked files** (with `-u`) are treated as file-level changes.
+3. **Lines that tests execute** select the tests covering them, and the lines directly before and after.
+4. **Other lines**, such as constants, default values and method signatures, select every test covering the file.
+5. **Deleted and renamed files** select every test covering the file.
+6. **New and changed test classes** are always selected.
+7. **Files whose effect is unknown**, such as `phpunit.xml`, `composer.lock`, fixtures and base test cases, select every test. dits says which file caused it. If changing a file can't affect your tests, add it to `ignore()`.
 
-The approach is intentionally conservative — it may select a few extra tests, but it won't miss tests that should run.
+A slow run is safer than a false pass, so dits selects more tests when in doubt. It can still miss a test in these cases:
+
+- A constant, enum or parent class in a file with coverage changes, and a test uses it without executing any line of that file.
+- A test class changes, and another test class extends it.
+- A new PHP file is picked up without a change to existing code, for example by scanning a directory.
+- Something outside git changes, such as a database or an environment variable.
+
+Run the whole suite in CI before merging.
 
 ## Requirements
 

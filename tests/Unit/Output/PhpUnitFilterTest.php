@@ -74,6 +74,35 @@ final class PhpUnitFilterTest extends TestCase
         self::assertNull($this->createFilter(str_repeat('A', 20_000).'::testA'));
     }
 
+    #[Test]
+    public function selectsWholeTestClassesInAnyNamespace(): void
+    {
+        $filter = new PhpUnitFilter();
+
+        self::assertSame("--filter='(^|\\\\)(NewTest|FooTest)::'", $filter->create([], ['NewTest', 'FooTest']));
+        self::assertSame(
+            "--filter='^(BarTest::(testB))(\s|$)|(^|\\\\)(FooTest)::'",
+            $filter->create([new TestName('App\FooTest::testA'), new TestName('BarTest::testB')], ['FooTest']),
+        );
+    }
+
+    #[Test]
+    public function keepsWholeTestClassesWhenTheFilterIsTooLong(): void
+    {
+        $filter = (new PhpUnitFilter())->create([new TestName('BarTest::'.str_repeat('a', 20_000))], ['FooTest']);
+
+        self::assertSame("--filter='^(BarTest)::|(^|\\\\)(FooTest)::'", $filter);
+    }
+
+    #[Test]
+    #[TestWith(["Foo'Test"])]
+    #[TestWith(['Foo Test'])]
+    #[TestWith(['Foo-Test'])]
+    public function returnsNullForTestFilesThatAreNotNamedAfterAClass(string $testClass): void
+    {
+        self::assertNull((new PhpUnitFilter())->create([], ['BarTest', $testClass]));
+    }
+
     private function createFilter(string ...$testNames): ?string
     {
         return (new PhpUnitFilter())->create(array_map(
