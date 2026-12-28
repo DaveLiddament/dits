@@ -28,7 +28,7 @@ All methods are optional — omitted values use defaults.
 
 | Method | Default | Used by |
 |---|---|---|
-| `sourceDir(string)` | `src/` | generate-tcr |
+| `sourceDir(string)` | detected from the coverage XML | generate-tcr |
 | `commit(string)` | `git rev-parse HEAD` | generate-tcr |
 | `output(string)` | stdout | generate-tcr |
 | `includeUnstaged()` | `false` | dits |

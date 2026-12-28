@@ -41,7 +41,7 @@ final class GenerateTcrCommand extends Command
             'source-dir',
             's',
             InputOption::VALUE_REQUIRED,
-            'Source directory relative to project root',
+            'Project directory the coverage paths are relative to (defaults to the one recorded in the coverage XML)',
         );
 
         $this->addOption(
@@ -84,11 +84,13 @@ final class GenerateTcrCommand extends Command
 
         /** @var string|null $sourceDirOption */
         $sourceDirOption = $input->getOption('source-dir');
-        $sourceDir = $sourceDirOption ?? $config->getSourceDir();
+        $sourceDir = $sourceDirOption
+            ?? $config->getSourceDir()
+            ?? $this->parser->detectSourceDir($coverageXmlDir, $this->git('rev-parse --show-toplevel'));
 
         /** @var string|null $commitOption */
         $commitOption = $input->getOption('commit');
-        $commitSha = $commitOption ?? $config->getCommit() ?? $this->resolveCommitFromGit();
+        $commitSha = $commitOption ?? $config->getCommit() ?? $this->git('rev-parse HEAD');
 
         $commitIdentifier = new CommitIdentifier($commitSha);
         $report = $this->parser->parse($coverageXmlDir, $commitIdentifier, $sourceDir);
@@ -114,14 +116,14 @@ final class GenerateTcrCommand extends Command
         return Command::SUCCESS;
     }
 
-    private function resolveCommitFromGit(): string
+    private function git(string $arguments): string
     {
-        $sha = trim((string) shell_exec('git rev-parse HEAD')); // @phpstan-ignore disallowed.function
+        $output = trim((string) shell_exec('git '.$arguments)); // @phpstan-ignore disallowed.function
 
-        if ('' === $sha) {
-            throw new \RuntimeException('Failed to resolve commit SHA via git rev-parse HEAD');
+        if ('' === $output) {
+            throw new \RuntimeException(sprintf('Failed to run git %s', $arguments));
         }
 
-        return $sha;
+        return $output;
     }
 }

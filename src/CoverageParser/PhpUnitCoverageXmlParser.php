@@ -17,20 +17,17 @@ final readonly class PhpUnitCoverageXmlParser
      * Parses a PHPUnit --coverage-xml output directory into a TestCoverageReport.
      *
      * @param string $coverageXmlDir path to the directory containing index.xml and per-file XMLs
-     * @param string $sourcePrefix   source directory relative to project root (e.g. "src/")
+     * @param string $sourceDir      directory the coverage paths are relative to, itself relative to the project root (e.g. "src/")
      */
-    public function parse(string $coverageXmlDir, CommitIdentifier $commitIdentifier, string $sourcePrefix): TestCoverageReport
+    public function parse(string $coverageXmlDir, CommitIdentifier $commitIdentifier, string $sourceDir): TestCoverageReport
     {
-        $indexPath = $coverageXmlDir.'/index.xml';
-        Assert::fileExists($indexPath, 'Coverage XML directory must contain index.xml');
-
-        $indexXml = $this->loadXml($indexPath);
-        $indexXml->registerXPathNamespace('p', 'https://schema.phpunit.de/coverage/1.0');
+        $sourcePrefix = $this->toPrefix($sourceDir);
+        $indexXml = $this->loadIndex($coverageXmlDir);
 
         /** @var array<string, list<LineCoverage>> $testLineCoverages */
         $testLineCoverages = [];
 
-        $fileElements = $this->xpath($indexXml, '//p:project/p:directory/p:file');
+        $fileElements = $this->xpath($indexXml, '//p:project//p:file');
 
         foreach ($fileElements as $fileElement) {
             /** @infection-ignore-all Equivalent mutant: SimpleXMLElement attribute is coerced to string by all downstream uses */
@@ -58,6 +55,31 @@ final readonly class PhpUnitCoverageXmlParser
     }
 
     /**
+     * Finds the directory that paths in the coverage XML are relative to, itself relative to the project root.
+     *
+     * PHPUnit makes paths relative to the deepest directory shared by all covered files. That isn't always the
+     * configured source directory: it is src/Domain when src/ holds nothing else, and the project root when
+     * several source directories are configured.
+     */
+    public function detectSourceDir(string $coverageXmlDir, string $projectRoot): string
+    {
+        $project = $this->xpath($this->loadIndex($coverageXmlDir), '//p:project');
+        /** @infection-ignore-all Defensive guard: PHPUnit always emits one <project> element */
+        Assert::count($project, 1, 'Coverage index.xml must contain one <project> element');
+
+        $source = $this->toAbsolutePrefix((string) $project[0]['source']);
+        $root = $this->toAbsolutePrefix($projectRoot);
+
+        Assert::startsWith($source, $root, sprintf(
+            'Coverage was collected in %s, which is outside the project root %s. Use --source-dir to say which project directory it corresponds to.',
+            $source,
+            $root,
+        ));
+
+        return substr($source, \strlen($root));
+    }
+
+    /**
      * @param array<string, list<LineCoverage>> $testLineCoverages
      */
     private function parseFileXml(string $filePath, string $sourcePrefix, array &$testLineCoverages): void
@@ -71,12 +93,12 @@ final readonly class PhpUnitCoverageXmlParser
 
         /** @infection-ignore-all Equivalent mutant: SimpleXMLElement attribute is coerced to string by string concatenation below */
         $name = (string) $fileElements[0]['name'];
-        /** @infection-ignore-all Equivalent mutant: SimpleXMLElement attribute is coerced to string by ltrim() below */
+        /** @infection-ignore-all Equivalent mutant: SimpleXMLElement attribute is coerced to string by toPrefix() below */
         $path = (string) $fileElements[0]['path'];
         /** @infection-ignore-all Defensive guard: PHPUnit always emits name attribute */
         Assert::notEmpty($name);
 
-        $relativePath = $sourcePrefix.ltrim($path, '/').$name;
+        $relativePath = $sourcePrefix.$this->toPrefix($path).$name;
 
         $coveredByElements = $this->xpath($fileXml, '//p:file/p:coverage/p:line/p:covered');
 
@@ -94,6 +116,31 @@ final readonly class PhpUnitCoverageXmlParser
 
             $testLineCoverages[$testNameString][] = new LineCoverage($relativePath, $lineNumber);
         }
+    }
+
+    private function toPrefix(string $directory): string
+    {
+        $directory = trim($directory, '/');
+
+        return '' === $directory ? '' : $directory.'/';
+    }
+
+    private function toAbsolutePrefix(string $directory): string
+    {
+        $realPath = realpath($directory);
+
+        return rtrim(false === $realPath ? $directory : $realPath, '/').'/';
+    }
+
+    private function loadIndex(string $coverageXmlDir): \SimpleXMLElement
+    {
+        $indexPath = $coverageXmlDir.'/index.xml';
+        Assert::fileExists($indexPath, 'Coverage XML directory must contain index.xml');
+
+        $indexXml = $this->loadXml($indexPath);
+        $indexXml->registerXPathNamespace('p', 'https://schema.phpunit.de/coverage/1.0');
+
+        return $indexXml;
     }
 
     /**

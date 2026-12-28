@@ -46,22 +46,16 @@ final class GenerateTcrCommandTest extends TestCase
     }
 
     #[Test]
-    public function usesDefaultSourceDir(): void
+    public function failsRatherThanGuessWhenCoverageIsFromAnotherProject(): void
     {
-        $fixturesDir = __DIR__.'/../CoverageParser/Fixtures';
+        // The fixture was collected in /app/src, which isn't inside this repository.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('outside the project root');
 
         $this->commandTester->execute([
-            'coverage-xml-dir' => $fixturesDir,
+            'coverage-xml-dir' => __DIR__.'/../CoverageParser/Fixtures',
             '--commit' => 'def456',
         ]);
-
-        self::assertSame(0, $this->commandTester->getStatusCode());
-
-        $output = $this->commandTester->getDisplay();
-        $decoded = json_decode($output, true, 512, \JSON_THROW_ON_ERROR);
-
-        // Default source-dir is src/, so file paths should be prefixed
-        self::assertStringStartsWith('src/', $decoded['testCoverages'][0]['lineCoverages'][0]['fileName']);
     }
 
     #[Test]

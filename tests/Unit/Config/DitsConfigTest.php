@@ -17,7 +17,7 @@ final class DitsConfigTest extends TestCase
     {
         $config = DitsConfig::create();
 
-        self::assertSame('src/', $config->getSourceDir());
+        self::assertNull($config->getSourceDir());
         self::assertNull($config->getCommit());
         self::assertFalse($config->isIncludeUnstaged());
         self::assertSame('list', $config->getFormat());
