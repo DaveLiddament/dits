@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   ci:
@@ -19,6 +18,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      # test-mapper compares with main, which isn't part of a pull request's checkout
+      - name: Fetch main
+        if: github.event_name == 'pull_request'
+        run: git fetch --depth=1 origin main:main
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
